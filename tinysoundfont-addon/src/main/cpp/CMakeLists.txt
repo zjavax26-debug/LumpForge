@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(tinysoundfont_jni LANGUAGES C CXX)
+add_library(tinysoundfont_jni SHARED native-lib.cpp)
+target_compile_features(tinysoundfont_jni PRIVATE cxx_std_17)
+find_library(log-lib log)
+target_link_libraries(tinysoundfont_jni PRIVATE ${log-lib} m)

@@ -50,6 +50,7 @@ class AudioEngineClient(
     private var isBound = false
     private var isClosed = true
     private var targetPackageName: String? = null
+    private var targetEngineName: String = "motor externo"
     private var bindingRetryCount = 0
     private var initialConnectionTimeout: Runnable? = null
     private var handshakeTimeout: Runnable? = null
@@ -101,11 +102,13 @@ class AudioEngineClient(
         packageName: String,
         serviceName: String,
         midiFile: File,
-        soundFontUri: Uri
+        soundFontUri: Uri?,
+        engineName: String = "motor externo"
     ): Boolean {
         disconnect(sendStop = true)
         isClosed = false
         targetPackageName = packageName
+        targetEngineName = engineName
         bindingRetryCount = 0
         wakeActivityLaunched = false
         wakeRetryIndex = 0
@@ -154,7 +157,7 @@ class AudioEngineClient(
                 playRequestTimeout = null
                 onEvent(
                     AudioEngineProtocol.EVENT_RECONNECTING,
-                    "FluidSynth perdió temporalmente la conexión. Android está intentando reiniciar el complemento; el vínculo se mantiene."
+                    targetEngineName + " perdió temporalmente la conexión. Android está intentando reiniciar el complemento; el vínculo se mantiene."
                 )
             }
 
@@ -184,7 +187,7 @@ class AudioEngineClient(
                 } else {
                     onEvent(
                         AudioEngineProtocol.EVENT_ERROR,
-                        "Android invalidó varias veces el vínculo con FluidSynth. Comprueba que el complemento siga instalado y vuelve a intentarlo."
+                        "Android invalidó varias veces el vínculo con " + targetEngineName + ". Comprueba que el complemento siga instalado y vuelve a intentarlo."
                     )
                     disconnect(sendStop = false)
                 }
@@ -194,7 +197,7 @@ class AudioEngineClient(
                 if (connection !== this) return
                 onEvent(
                     AudioEngineProtocol.EVENT_ERROR,
-                    "El complemento FluidSynth no publicó un servicio de audio disponible."
+                    "El complemento " + targetEngineName + " no publicó un servicio de audio disponible."
                 )
                 disconnect(sendStop = false)
             }
@@ -245,7 +248,7 @@ class AudioEngineClient(
                 }
                 onEvent(
                     AudioEngineProtocol.EVENT_ERROR,
-                    "Android no pudo enlazar el servicio FluidSynth después de intentar activar su proceso. " +
+                    "Android no pudo enlazar el servicio " + targetEngineName + " después de intentar activar su proceso. " +
                         diagnostics
                 )
                 disconnect(sendStop = false)
@@ -254,7 +257,7 @@ class AudioEngineClient(
                     if (!isClosed && connection === serviceConnection && remoteMessenger == null) {
                         onEvent(
                             AudioEngineProtocol.EVENT_ERROR,
-                            "Android inició FluidSynth, pero no entregó el vínculo en 15 segundos. Comprueba el servicio del complemento."
+                            "Android inició " + targetEngineName + ", pero no entregó el vínculo en 15 segundos. Comprueba el servicio del complemento."
                         )
                         disconnect(sendStop = false)
                     }
@@ -269,9 +272,9 @@ class AudioEngineClient(
             isBound = false
             val detail = when (error) {
                 is SecurityException ->
-                    "Android rechazó el inicio o el permiso del servicio FluidSynth: ${error.localizedMessage ?: "sin detalle"}"
+                    "Android rechazó el inicio o el permiso del servicio " + targetEngineName + ": " + (error.localizedMessage ?: "sin detalle")
                 else ->
-                    "Error al iniciar o enlazar con FluidSynth: ${error.javaClass.simpleName}: ${error.localizedMessage ?: "sin detalle"}"
+                    "Error al iniciar o enlazar con " + targetEngineName + ": " + error.javaClass.simpleName + ": " + (error.localizedMessage ?: "sin detalle")
             }
             onEvent(AudioEngineProtocol.EVENT_ERROR, detail)
             disconnect(sendStop = false)
@@ -345,7 +348,7 @@ class AudioEngineClient(
             handshakeTimeout = timeout
             mainHandler.postDelayed(timeout, 10_000)
         } catch (error: Exception) {
-            val detail = "No se pudo comprobar el canal Messenger de FluidSynth: ${error.localizedMessage ?: error.javaClass.simpleName}."
+            val detail = "No se pudo comprobar el canal Messenger de " + targetEngineName + ": " + (error.localizedMessage ?: error.javaClass.simpleName) + "."
 
             disconnect(sendStop = false)
             onEvent(AudioEngineProtocol.EVENT_ERROR, detail)
@@ -355,16 +358,18 @@ class AudioEngineClient(
     private fun sendPlayRequest() {
         val remote = remoteMessenger ?: return
         val midiFile = pendingMidiFile ?: return
-        val sf2Uri = pendingSoundFontUri ?: return
+        val sf2Uri = pendingSoundFontUri
         var midiFd: ParcelFileDescriptor? = null
         var sf2Fd: ParcelFileDescriptor? = null
         try {
             midiFd = ParcelFileDescriptor.open(midiFile, ParcelFileDescriptor.MODE_READ_ONLY)
-            sf2Fd = appContext.contentResolver.openFileDescriptor(sf2Uri, "r")
-                ?: throw IllegalStateException("Android no pudo abrir el SoundFont seleccionado.")
+            if (sf2Uri != null) {
+                sf2Fd = appContext.contentResolver.openFileDescriptor(sf2Uri, "r")
+                    ?: throw IllegalStateException("Android no pudo abrir el SoundFont seleccionado.")
+            }
             val data = Bundle().apply {
                 putParcelable(AudioEngineProtocol.KEY_MIDI_FD, midiFd)
-                putParcelable(AudioEngineProtocol.KEY_SF2_FD, sf2Fd)
+                if (sf2Fd != null) putParcelable(AudioEngineProtocol.KEY_SF2_FD, sf2Fd)
             }
             lastEngineProgress = "Orden PLAY enviada; esperando que FluidSynth informe su primera etapa."
             remote.send(Message.obtain(null, AudioEngineProtocol.CMD_PLAY).apply {
@@ -374,7 +379,7 @@ class AudioEngineClient(
             armPlayRequestTimeout(remote)
         } catch (error: Exception) {
             val detail = error.localizedMessage
-                ?: "No se pudieron enviar MIDI y SoundFont al complemento."
+                ?: "No se pudieron enviar los archivos requeridos al complemento."
             disconnect(sendStop = false)
             onEvent(AudioEngineProtocol.EVENT_ERROR, detail)
         } finally {
@@ -387,7 +392,7 @@ class AudioEngineClient(
         playRequestTimeout?.let(mainHandler::removeCallbacks)
         val timeout = Runnable {
             if (!isClosed && remoteMessenger === remote && pendingMidiFile != null) {
-                val detail = "FluidSynth no confirmó el inicio dentro del plazo sin avances. Última etapa: $lastEngineProgress"
+                val detail = targetEngineName + " no confirmó el inicio dentro del plazo sin avances. Última etapa: " + lastEngineProgress
 
                 disconnect(sendStop = false)
                 onEvent(AudioEngineProtocol.EVENT_ERROR, detail)
@@ -421,7 +426,7 @@ class AudioEngineClient(
         try {
             remoteMessenger?.send(Message.obtain(null, command).apply {
                 replyTo = incomingMessenger
-            }) ?: throw IllegalStateException("El complemento FluidSynth no está conectado.")
+            }) ?: throw IllegalStateException("El complemento " + targetEngineName + " no está conectado.")
         } catch (error: Exception) {
             val detail = error.localizedMessage
                 ?: "No se pudo enviar el comando al motor de audio."

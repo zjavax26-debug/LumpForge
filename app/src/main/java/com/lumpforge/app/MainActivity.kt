@@ -509,7 +509,7 @@ private fun LumpForgeApp() {
                         val sf2UriText = soundFontUriString
                         if (selectedEngine.requiresSoundFont && sf2UriText.isNullOrBlank()) {
                             musicPlaybackState = "stopped"
-                            previewMessage = "FluidSynth necesita un SoundFont .sf2. Selecciónalo en Ajustes de audio."
+                            previewMessage = selectedEngine.displayName + " necesita un SoundFont .sf2. Selecciónalo en Ajustes de audio."
                             return@launch
                         }
 
@@ -553,12 +553,12 @@ private fun LumpForgeApp() {
                                     105 -> {
                                         musicPlaybackState = "reconnecting"
                                         previewMessage = detail
-                                            ?: "FluidSynth se desconectó. Android está intentando reiniciar el complemento."
+                                            ?: selectedEngine.displayName + " se desconectó. Android está intentando reiniciar el complemento."
                                     }
                                     106 -> {
                                         musicPlaybackState = "loading"
                                         previewMessage = detail
-                                            ?: "FluidSynth está preparando el motor de audio."
+                                            ?: selectedEngine.displayName + " está preparando el motor de audio."
                                     }
                                     107 -> {
                                         musicPlaybackState = "loading"
@@ -581,7 +581,8 @@ private fun LumpForgeApp() {
                                 packageName = selectedEngine.packageName,
                                 serviceName = selectedEngine.serviceName,
                                 midiFile = midiFile,
-                                soundFontUri = sf2UriText?.let { Uri.parse(it) } ?: Uri.EMPTY
+                                soundFontUri = if (selectedEngine.requiresSoundFont) sf2UriText?.let { Uri.parse(it) } else null,
+                                engineName = selectedEngine.displayName
                             )
                             if (!started) {
                                 client.close()
@@ -1634,7 +1635,7 @@ private fun LumpForgeApp() {
                         )
                     }
                     Text(
-                        "FluidSynth utiliza el .sf2 seleccionado y procesa la pista en su aplicación auxiliar. Android integrado no necesita banco de sonidos.",
+                        "Los motores que requieren SoundFont utilizan el archivo .sf2 seleccionado. Otros motores pueden reproducir sin ese archivo.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
