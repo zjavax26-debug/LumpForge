@@ -5,6 +5,14 @@
         android:hasCode="true"
         android:label="LumpForge FluidSynth Engine"
         android:supportsRtl="true">
+        <!-- Invisible bridge used only to wake the companion process on restricted OEM builds.
+             No intent filter means this activity never appears in the app drawer. -->
+        <activity
+            android:name=".EngineWakeActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
         <service
             android:name=".FluidSynthEngineService"
             android:enabled="true"
