@@ -1,13 +1,14 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(lumpforge_libadlmidi_jni LANGUAGES C CXX)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-set(ADLMIDI_SOURCE_DIR "\${CMAKE_CURRENT_SOURCE_DIR}/third_party/libADLMIDI")
-if(NOT EXISTS "\${ADLMIDI_SOURCE_DIR}/CMakeLists.txt")
+
+set(ADLMIDI_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libADLMIDI")
+if(NOT EXISTS "${ADLMIDI_SOURCE_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "Pinned libADLMIDI source is missing from third_party/libADLMIDI.")
 endif()
 
-# Mobile-friendly configuration: built-in MIDI sequencer and embedded banks,
-# using only the low-CPU DosBox OPL3 emulator.
+# Mobile-friendly configuration: embedded MIDI sequencer and banks,
+# with the low-CPU DosBox OPL3 emulator only.
 set(libADLMIDI_STATIC ON CACHE BOOL "" FORCE)
 set(libADLMIDI_SHARED OFF CACHE BOOL "" FORCE)
 set(WITH_MIDI_SEQUENCER ON CACHE BOOL "" FORCE)
@@ -35,11 +36,12 @@ set(USE_NUKED_OPL2_LLE_EMULATOR OFF CACHE BOOL "" FORCE)
 set(USE_NUKED_OPL3_LLE_EMULATOR OFF CACHE BOOL "" FORCE)
 set(USE_HW_SERIAL OFF CACHE BOOL "" FORCE)
 
-add_subdirectory("\${ADLMIDI_SOURCE_DIR}" "\${CMAKE_CURRENT_BINARY_DIR}/libadlmidi" EXCLUDE_FROM_ALL)
+add_subdirectory("${ADLMIDI_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/libadlmidi" EXCLUDE_FROM_ALL)
 add_library(libadlmidi_jni SHARED native-lib.cpp)
 target_compile_features(libadlmidi_jni PRIVATE cxx_std_17)
-target_include_directories(libadlmidi_jni PRIVATE "\${ADLMIDI_SOURCE_DIR}/include")
+target_include_directories(libadlmidi_jni PRIVATE "${ADLMIDI_SOURCE_DIR}/include")
 target_compile_options(libadlmidi_jni PRIVATE -O2 -ffunction-sections -fdata-sections)
+
 find_library(log-lib log)
 find_library(android-lib android)
-target_link_libraries(libadlmidi_jni PRIVATE ADLMIDI_static \${log-lib} \${android-lib} m)
+target_link_libraries(libadlmidi_jni PRIVATE ADLMIDI_static ${log-lib} ${android-lib} m)

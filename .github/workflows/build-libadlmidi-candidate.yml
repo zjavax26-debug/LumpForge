@@ -15,11 +15,11 @@ jobs:
     name: Build signed R8 libADLMIDI candidate
     runs-on: ubuntu-latest
     env:
-      ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
-      GH_TOKEN: \${{ github.token }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
       ADLMIDI_COMMIT: 99c5e03a5cf9b4fdf35b53efddb853c96320d50f
       PREVIOUS_RELEASE_TAG: lumpforge-audio-addons-r8-v1.0.0
     steps:
@@ -67,8 +67,8 @@ jobs:
         run: |
           set -euo pipefail
           for secret_name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [[ -z "\${!secret_name:-}" ]]; then
-              echo "::error::Missing GitHub Actions secret: \${secret_name}"
+            if [[ -z "${!secret_name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: ${secret_name}"
               exit 1
             fi
           done
@@ -94,12 +94,12 @@ jobs:
           test -n "$CANDIDATE_APK"
           "$APKSIGNER" verify --verbose "$CANDIDATE_APK"
 
-          NATIVE_LIBS="$(unzip -Z1 "$CANDIDATE_APK" | grep '^lib/.*/.*\\.so$' | sort -u)"
+          NATIVE_LIBS="$(unzip -Z1 "$CANDIDATE_APK" | grep '^lib/.*/.*\.so$' | sort -u)"
           test "$NATIVE_LIBS" = "lib/arm64-v8a/libadlmidi_jni.so"
 
-          gh release download "$PREVIOUS_RELEASE_TAG" \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --pattern "LumpForge-FluidSynth-1.0.9-R8.apk" \\
+          gh release download "$PREVIOUS_RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "LumpForge-FluidSynth-1.0.9-R8.apk" \
             --dir "$RUNNER_TEMP"
           REFERENCE_APK="$RUNNER_TEMP/LumpForge-FluidSynth-1.0.9-R8.apk"
           test -s "$REFERENCE_APK"
@@ -123,10 +123,10 @@ jobs:
       - name: Upload test APK and source artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LumpForge-libADLMIDI-candidate-\${{ github.sha }}
+          name: LumpForge-libADLMIDI-candidate-${{ github.sha }}
           path: |
-            \${{ runner.temp }}/LumpForge-libADLMIDI-1.0.0-R8.apk
-            \${{ runner.temp }}/LumpForge-libADLMIDI-1.0.0-source.tar.gz
-            \${{ runner.temp }}/libADLMIDI-1.6.2.1-upstream-source.tar.gz
+            ${{ runner.temp }}/LumpForge-libADLMIDI-1.0.0-R8.apk
+            ${{ runner.temp }}/LumpForge-libADLMIDI-1.0.0-source.tar.gz
+            ${{ runner.temp }}/libADLMIDI-1.6.2.1-upstream-source.tar.gz
           if-no-files-found: error
           retention-days: 30
