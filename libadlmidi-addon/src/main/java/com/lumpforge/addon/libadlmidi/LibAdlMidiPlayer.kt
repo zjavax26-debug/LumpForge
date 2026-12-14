@@ -10,7 +10,7 @@ internal class LibAdlMidiPlayer(midiPath: String) {
     companion object {
         private const val RATE = 44_100
         private const val SAMPLE_COUNT = 2_048 // Interleaved stereo shorts: 1,024 frames.
-        init { System.loadLibrary("libadlmidi_jni") }
+        init { System.loadLibrary("adlmidi_jni") }
     }
 
     private external fun nativeCreate(midiPath: String, sampleRate: Int): Long

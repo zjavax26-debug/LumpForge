@@ -37,11 +37,14 @@ set(USE_NUKED_OPL3_LLE_EMULATOR OFF CACHE BOOL "" FORCE)
 set(USE_HW_SERIAL OFF CACHE BOOL "" FORCE)
 
 add_subdirectory("${ADLMIDI_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/libadlmidi" EXCLUDE_FROM_ALL)
-add_library(libadlmidi_jni SHARED native-lib.cpp)
-target_compile_features(libadlmidi_jni PRIVATE cxx_std_17)
-target_include_directories(libadlmidi_jni PRIVATE "${ADLMIDI_SOURCE_DIR}/include")
-target_compile_options(libadlmidi_jni PRIVATE -O2 -ffunction-sections -fdata-sections)
+
+# The target name intentionally omits the "lib" prefix. Android's CMake
+# toolchain adds it when creating libadlmidi_jni.so, loaded by System.loadLibrary.
+add_library(adlmidi_jni SHARED native-lib.cpp)
+target_compile_features(adlmidi_jni PRIVATE cxx_std_17)
+target_include_directories(adlmidi_jni PRIVATE "${ADLMIDI_SOURCE_DIR}/include")
+target_compile_options(adlmidi_jni PRIVATE -O2 -ffunction-sections -fdata-sections)
 
 find_library(log-lib log)
 find_library(android-lib android)
-target_link_libraries(libadlmidi_jni PRIVATE ADLMIDI_static ${log-lib} ${android-lib} m)
+target_link_libraries(adlmidi_jni PRIVATE ADLMIDI_static ${log-lib} ${android-lib} m)
