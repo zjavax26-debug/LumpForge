@@ -94,7 +94,18 @@ jobs:
           test -n "$CANDIDATE_APK"
           "$APKSIGNER" verify --verbose "$CANDIDATE_APK"
 
-          NATIVE_LIBS="$(unzip -Z1 "$CANDIDATE_APK" | grep -E '^lib/[^/]+/[^/]+\.so
+          NATIVE_LIBS="$(unzip -Z1 "$CANDIDATE_APK" | grep -E '^lib/[^/]+/[^/]+\.so$' | sort -u || true)"
+          echo "Native libraries packaged in APK:"
+          echo "$NATIVE_LIBS"
+          if ! echo "$NATIVE_LIBS" | grep -Fxq "lib/arm64-v8a/libadlmidi_jni.so"; then
+            echo "::error::Expected arm64-v8a/libadlmidi_jni.so was not packaged."
+            exit 1
+          fi
+          if echo "$NATIVE_LIBS" | grep -v '^lib/arm64-v8a/'; then
+            echo "::error::Unexpected native ABI found; only arm64-v8a is allowed."
+            exit 1
+          fi
+
           gh release download "$PREVIOUS_RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --pattern "LumpForge-FluidSynth-1.0.9-R8.apk" \
