@@ -2,11 +2,11 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
-val storeFile = rootProject.providers.gradleProperty("RELEASE_STORE_FILE").orNull
-val storePassword = rootProject.providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
-val keyAlias = rootProject.providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
-val keyPassword = rootProject.providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
-val signingReady = listOf(storeFile,storePassword,keyAlias,keyPassword).all { !it.isNullOrBlank() }
+val releaseStoreFile = rootProject.providers.gradleProperty("RELEASE_STORE_FILE").orNull
+val releaseStorePassword = rootProject.providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAlias = rootProject.providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = rootProject.providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
+val releaseSigningConfigured = listOf(releaseStoreFile,releaseStorePassword,releaseKeyAlias,releaseKeyPassword).all { !it.isNullOrBlank() }
 
 android {
     namespace = "com.lumpforge.addon.tinysoundfont"
@@ -26,18 +26,18 @@ android {
     }
     signingConfigs {
         create("release") {
-            if (signingReady) {
-                storeFile = file(requireNotNull(storeFile))
-                storePassword = requireNotNull(storePassword)
-                keyAlias = requireNotNull(keyAlias)
-                keyPassword = requireNotNull(keyPassword)
+            if (releaseSigningConfigured) {
+                storeFile = file(requireNotNull(releaseStoreFile))
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
             }
         }
     }
     buildTypes {
         debug { isDebuggable = false }
         release {
-            if (signingReady) signingConfig = signingConfigs.getByName("release")
+            if (releaseSigningConfigured) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             isShrinkResources = false
         }
