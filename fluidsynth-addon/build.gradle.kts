@@ -18,8 +18,8 @@ android {
         applicationId = "com.lumpforge.addon.fluidsynth"
         minSdk = 30
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
@@ -36,8 +36,12 @@ android {
         debug { isDebuggable = false }
         release {
             if (releaseSigningConfigured) signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             isShrinkResources = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
     compileOptions {

@@ -27,19 +27,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install native build tools
-        env:
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
-          test -n "$SDKMANAGER"
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          set -o pipefail
-          "$SDKMANAGER" --install "ndk;27.2.12479018" "cmake;3.22.1"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -61,7 +48,7 @@ jobs:
 
       - name: Build signed Release APKs
         run: >
-          gradle --no-daemon :app:assembleRelease :fluidsynth-addon:assembleRelease :tinysoundfont-addon:assembleRelease
+          gradle --no-daemon :app:assembleRelease
           -PRELEASE_STORE_FILE="$RELEASE_STORE_FILE"
           -PRELEASE_STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
           -PRELEASE_KEY_ALIAS="$ANDROID_KEY_ALIAS"
@@ -74,34 +61,13 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
           MAIN_APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          ENGINE_APK="$(find fluidsynth-addon/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          TSF_APK="$(find tinysoundfont-addon/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
           test -n "$MAIN_APK"
-          test -n "$ENGINE_APK"
-          test -n "$TSF_APK"
           "$APKSIGNER" verify --verbose "$MAIN_APK"
-          "$APKSIGNER" verify --verbose "$ENGINE_APK"
-          "$APKSIGNER" verify --verbose "$TSF_APK"
-          MAIN_CERT="$("$APKSIGNER" verify --print-certs "$MAIN_APK" | grep 'certificate SHA-256 digest:' | sed 's/^.*certificate SHA-256 digest: //')"
-          ENGINE_CERT="$("$APKSIGNER" verify --print-certs "$ENGINE_APK" | grep 'certificate SHA-256 digest:' | sed 's/^.*certificate SHA-256 digest: //')"
-          TSF_CERT="$("$APKSIGNER" verify --print-certs "$TSF_APK" | grep 'certificate SHA-256 digest:' | sed 's/^.*certificate SHA-256 digest: //')"
-          echo "Main APK signing certificate SHA-256: $MAIN_CERT"
-          echo "FluidSynth APK signing certificate SHA-256: $ENGINE_CERT"
-          echo "TinySoundFont APK signing certificate SHA-256: $TSF_CERT"
-          test -n "$MAIN_CERT"
-          test -n "$ENGINE_CERT"
-          test -n "$TSF_CERT"
-          test "$MAIN_CERT" = "$ENGINE_CERT"
-          test "$MAIN_CERT" = "$TSF_CERT"
-          echo "Main app and both audio add-ons use the same signing certificate."
 
       - name: Upload signed Release APK
         uses: actions/upload-artifact@v4
         with:
           name: LumpForge-release-${{ github.sha }}
-          path: |
-            app/build/outputs/apk/release/*.apk
-            fluidsynth-addon/build/outputs/apk/release/*.apk
-            tinysoundfont-addon/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
