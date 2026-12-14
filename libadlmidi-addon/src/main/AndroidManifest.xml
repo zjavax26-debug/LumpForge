@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="false"
+        android:hasCode="true"
+        android:label="LumpForge libADLMIDI Engine"
+        android:supportsRtl="true">
+        <activity
+            android:name=".EngineWakeActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <service
+            android:name=".LibAdlMidiEngineService"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.lumpforge.audioengine.BIND" />
+            </intent-filter>
+            <meta-data android:name="com.lumpforge.audioengine.API_VERSION" android:value="1" />
+            <meta-data android:name="com.lumpforge.audioengine.ENGINE_ID" android:value="libadlmidi" />
+            <meta-data android:name="com.lumpforge.audioengine.ENGINE_NAME" android:value="libADLMIDI (OPL3)" />
+            <!-- No REQUIRES_SF2 metadata: the main app defaults this property to false. -->
+        </service>
+    </application>
+</manifest>

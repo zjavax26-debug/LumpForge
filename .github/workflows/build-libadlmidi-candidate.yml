@@ -1,0 +1,132 @@
+name: Build libADLMIDI Candidate APK
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - ".github/workflows/build-libadlmidi-candidate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-candidate:
+    name: Build signed R8 libADLMIDI candidate
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+      GH_TOKEN: \${{ github.token }}
+      ADLMIDI_COMMIT: 99c5e03a5cf9b4fdf35b53efddb853c96320d50f
+      PREVIOUS_RELEASE_TAG: lumpforge-audio-addons-r8-v1.0.0
+    steps:
+      - name: Checkout LumpForge
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android NDK and CMake
+        env:
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Fetch pinned libADLMIDI source
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="$GITHUB_WORKSPACE/libadlmidi-addon/src/main/cpp/third_party/libADLMIDI"
+          mkdir -p "$(dirname "$SOURCE_DIR")"
+          git clone https://github.com/Wohlstand/libADLMIDI.git "$SOURCE_DIR"
+          git -C "$SOURCE_DIR" checkout "$ADLMIDI_COMMIT"
+          ACTUAL_COMMIT="$(git -C "$SOURCE_DIR" rev-parse HEAD)"
+          test "$ACTUAL_COMMIT" = "$ADLMIDI_COMMIT"
+          echo "Using libADLMIDI source commit $ACTUAL_COMMIT"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Prepare release signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          for secret_name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "\${!secret_name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: \${secret_name}"
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/LumpForge-release-key.jks"
+          test -s "$RUNNER_TEMP/LumpForge-release-key.jks"
+          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/LumpForge-release-key.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed Release APK with R8
+        run: >
+          gradle --no-daemon :libadlmidi-addon:assembleRelease
+          -PRELEASE_STORE_FILE="$RELEASE_STORE_FILE"
+          -PRELEASE_STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+          -PRELEASE_KEY_ALIAS="$ANDROID_KEY_ALIAS"
+          -PRELEASE_KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
+
+      - name: Verify APK signature, ABI and existing add-on certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          CANDIDATE_APK="$(find libadlmidi-addon/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$CANDIDATE_APK"
+          "$APKSIGNER" verify --verbose "$CANDIDATE_APK"
+
+          NATIVE_LIBS="$(unzip -Z1 "$CANDIDATE_APK" | grep '^lib/.*/.*\\.so$' | sort -u)"
+          test "$NATIVE_LIBS" = "lib/arm64-v8a/libadlmidi_jni.so"
+
+          gh release download "$PREVIOUS_RELEASE_TAG" \\
+            --repo "$GITHUB_REPOSITORY" \\
+            --pattern "LumpForge-FluidSynth-1.0.9-R8.apk" \\
+            --dir "$RUNNER_TEMP"
+          REFERENCE_APK="$RUNNER_TEMP/LumpForge-FluidSynth-1.0.9-R8.apk"
+          test -s "$REFERENCE_APK"
+
+          CANDIDATE_CERT="$("$APKSIGNER" verify --print-certs "$CANDIDATE_APK" | grep 'certificate SHA-256 digest:' | sed 's/^.*certificate SHA-256 digest: //')"
+          REFERENCE_CERT="$("$APKSIGNER" verify --print-certs "$REFERENCE_APK" | grep 'certificate SHA-256 digest:' | sed 's/^.*certificate SHA-256 digest: //')"
+          test -n "$CANDIDATE_CERT"
+          test "$CANDIDATE_CERT" = "$REFERENCE_CERT"
+          echo "libADLMIDI and the existing audio add-ons use the same signing certificate."
+
+          cp "$CANDIDATE_APK" "$RUNNER_TEMP/LumpForge-libADLMIDI-1.0.0-R8.apk"
+
+      - name: Prepare corresponding source archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive --format=tar.gz HEAD > "$RUNNER_TEMP/LumpForge-libADLMIDI-1.0.0-source.tar.gz"
+          SOURCE_DIR="$GITHUB_WORKSPACE/libadlmidi-addon/src/main/cpp/third_party/libADLMIDI"
+          git -C "$SOURCE_DIR" archive --format=tar.gz "$ADLMIDI_COMMIT" > "$RUNNER_TEMP/libADLMIDI-1.6.2.1-upstream-source.tar.gz"
+
+      - name: Upload test APK and source artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumpForge-libADLMIDI-candidate-\${{ github.sha }}
+          path: |
+            \${{ runner.temp }}/LumpForge-libADLMIDI-1.0.0-R8.apk
+            \${{ runner.temp }}/LumpForge-libADLMIDI-1.0.0-source.tar.gz
+            \${{ runner.temp }}/libADLMIDI-1.6.2.1-upstream-source.tar.gz
+          if-no-files-found: error
+          retention-days: 30

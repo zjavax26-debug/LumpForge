@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "LumpForge"
-include(":app", ":fluidsynth-addon", ":tinysoundfont-addon")
+include(":app", ":fluidsynth-addon", ":tinysoundfont-addon", ":libadlmidi-addon")

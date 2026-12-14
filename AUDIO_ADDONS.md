@@ -1,31 +1,41 @@
 # LumpForge audio engine companion APKs
 
+All companions are separate Android APKs and must be signed with the same Release key as the LumpForge main app. LumpForge discovers them through the shared Messenger API v1 service action and verifies that the package signing certificate matches. Optional engines are not bundled in the main app.
+
 ## FluidSynth companion
 - Package: `com.lumpforge.addon.fluidsynth`
 - Engine ID: `fluidsynth`
-- API version: `1`
 - Minimum Android: 11 (API 30)
 - ABI: `arm64-v8a`
 - Requires a user-selected `.sf2` SoundFont.
 - Dependency: `dev.kotlinds:fluidsynth-kmp:1.0.0`.
 
-The companion is a separate Android APK signed with the same Release key as LumpForge. FluidSynth and its native dependencies are not bundled in the main app.
+## TinySoundFont companion
+- Package: `com.lumpforge.addon.tinysoundfont`
+- Engine ID: `tinysoundfont`
+- Minimum Android: 11 (API 30)
+- ABI: `arm64-v8a`
+- Requires a user-selected `.sf2` SoundFont.
+- Uses the native TinySoundFont/TinyMidiLoader renderer.
 
-The companion has no launcher activity or app-drawer icon. On a user-initiated MIDI Play action, LumpForge first attempts `startService()` and `bindService(BIND_AUTO_CREATE)`. If the OEM blocks that cold start/bind, LumpForge explicitly opens the add-on's invisible, launcher-less `EngineWakeActivity` and retries binding after short delays. Once connected, the live binding owns the service lifetime; no activation screen or foreground notification is required.
+## libADLMIDI companion
+- Package: `com.lumpforge.addon.libadlmidi`
+- Engine ID: `libadlmidi`
+- Minimum Android: 11 (API 30)
+- ABI: `arm64-v8a`
+- Does not require `.sf2` or `.sf3`; it uses its embedded FM instrument banks.
+- Uses libADLMIDI 1.6.2.1 with the DosBox OPL3 emulator, one emulated chip and the built-in MIDI sequencer.
+- Native audio is rendered as stereo PCM and played through Android AudioTrack.
 
-## Playback lifecycle
-The Messenger handler snapshots the command code, reply messenger, and both `ParcelFileDescriptor` objects before returning. Android recycles incoming `Message` instances after handler dispatch; background coroutines must never retain or inspect the original `Message`. Pause, resume, stop, and play commands use the captured values.
+All three companions are launcher-less and use the invisible EngineWakeActivity only as a fallback for devices whose OEM startup policy rejects a cold service bind. During playback, the live service binding owns the companion process lifetime; no activation screen or foreground notification is used.
 
+## IPC and playback lifecycle
+The companion services export `com.lumpforge.audioengine.BIND` and use Android Messenger IPC. Commands: PLAY (1), PAUSE (2), RESUME (3), STOP (4), PING (5). Events: STARTED (101), PAUSED (102), STOPPED (103), COMPLETED (104), PROGRESS (106), PONG (107), ERROR (199). LumpForge reports a local RECONNECTING (105) state while Android restores a disconnected binding.
 
-The FluidSynth companion is a bound-only Android service. It is created automatically when LumpForge binds with `BIND_AUTO_CREATE` and Android destroys it after the last client unbinds. It does not show a foreground-service notification. This ties playback to LumpForge's service connection: closing LumpForge releases the binding and the companion's `onDestroy` stops and closes the native player. The trade-off is reduced process priority and less reliable playback while LumpForge is in the background under memory pressure. LumpForge keeps its service binding across `onServiceDisconnected`; Android can reconnect the same binding after recreating the service.
+The Messenger handler snapshots command and reply information and extracts file descriptors before returning; Android recycles incoming Message instances after handler dispatch. MIDI (and, when needed, SoundFont) data is passed with read-only ParcelFileDescriptors. Each companion copies incoming files to its own private cache. No executable library is loaded from shared storage.
 
-## IPC protocol
-The add-on exports `com.lumpforge.audioengine.BIND` and uses Android Messenger IPC. Commands: PLAY (1), PAUSE (2), RESUME (3), STOP (4). Service events: STARTED (101), PAUSED (102), STOPPED (103), COMPLETED (104), ERROR (199), and PROGRESS (106). LumpForge also reports a local RECONNECTING (105) state while Android restores a disconnected service binding. PROGRESS is emitted after command receipt, file copy, native initialization, and play request.
+## Trust and permissions
+LumpForge verifies the installed companion's signing-certificate digest during discovery. Each companion service also compares the calling UID's signing certificate with its own before accepting Messenger commands. All companion APKs must therefore use the same Release signing certificate as LumpForge.
 
-MIDI and SoundFont data are passed with read-only ParcelFileDescriptors. The add-on copies them into its own private cache; no executable library is loaded from shared storage.
-
-## Trust and permission
-LumpForge checks the add-on signing-certificate digest during discovery. The companion service also compares the calling UID's signing certificate with its own before accepting Messenger commands. Both APKs must therefore be signed with the same Release key.
-
-## Licensing
-The Kotlin wrapper is Apache-2.0. FluidSynth is LGPL-2.1. FluidSynth remains dynamically linked in the companion; preserve the applicable license and third-party notices when redistributing the add-on.
+## Licensing and source
+FluidSynth includes LGPL-2.1 components; TinySoundFont and TinyMidiLoader retain their upstream MIT/Zlib notices. libADLMIDI is a multi-license project with GPL-3.0-or-later and other components, plus embedded banks with separate notices. Its companion is shipped with a corresponding-source archive containing the full LumpForge source and the exact pinned upstream libADLMIDI source. See libadlmidi-addon/THIRD_PARTY_NOTICES.md.
