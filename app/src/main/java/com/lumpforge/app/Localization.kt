@@ -272,7 +272,7 @@ object LumpForgeText {
         "Permite navegar los almacenamientos del teléfono y abrir WAD, PK3 y ZIP directamente desde su ubicación original." to R.string.large_file_mode_info,
         "Acceso a todos los archivos" to R.string.all_files_access_title,
         "Android necesita que autorices a LumpForge a administrar todos los archivos para activar el modo archivos grandes. El modo normal seguirá usando únicamente la carpeta que selecciones." to R.string.all_files_access_message,
-        "Continuar" to R.string.continue,
+        "Continuar" to R.string.continue_action,
         "Almacenamientos" to R.string.storage_locations,
         "Subir nivel" to R.string.parent_folder,
         "No hay archivos WAD, PK3 o ZIP en esta carpeta." to R.string.no_archives_found,
