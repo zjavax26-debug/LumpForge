@@ -364,10 +364,10 @@ object LumpForgeText {
             return source.removeSuffix(" necesita un SoundFont .sf2. Selecciónalo en Ajustes de audio.") +
                 " requires a .sf2 SoundFont. Select one in Audio settings."
         }
-        Regex("^Se encontraron (\\\\d+) texturas\\. Pulsa «Elegir textura» para explorarlas\\.$").matchEntire(source)?.let {
+        Regex("^Se encontraron (\\d+) texturas\\. Pulsa «Elegir textura» para explorarlas\\.$").matchEntire(source)?.let {
             return "Found ${it.groupValues[1]} textures. Tap “Choose texture” to browse them."
         }
-        Regex("^(\\\\d+) vértices · (\\\\d+) líneas · (\\\\d+) objetos · (\\\\d+) sectores\\.$").matchEntire(source)?.let {
+        Regex("^(\\d+) vértices · (\\d+) líneas · (\\d+) objetos · (\\d+) sectores\\.$").matchEntire(source)?.let {
             return "${it.groupValues[1]} vertices · ${it.groupValues[2]} lines · ${it.groupValues[3]} objects · ${it.groupValues[4]} sectors."
         }
         if (source.startsWith("Líneas ignoradas por referencias no válidas: "))
