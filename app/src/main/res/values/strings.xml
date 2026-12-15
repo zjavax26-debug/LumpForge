@@ -220,4 +220,19 @@
     <string name="texture_data_only" formatted="false">This resource contains definition data, not an individual image.</string>
     <string name="sector_oscillating_light" formatted="false">Oscillating light</string>
     <string name="sector_secret" formatted="false">Secret</string>
+    <string name="home" formatted="false">Home</string>
+    <string name="theme" formatted="false">Theme</string>
+    <string name="system" formatted="false">System</string>
+    <string name="dark" formatted="false">Dark</string>
+    <string name="light" formatted="false">Light</string>
+    <string name="large_file_mode" formatted="false">Large-file mode</string>
+    <string name="large_file_mode_info" formatted="false">Browse the phone's storage volumes and open WAD, PK3 and ZIP archives directly from their original locations.</string>
+    <string name="all_files_access_title" formatted="false">All-files access</string>
+    <string name="all_files_access_message" formatted="false">Android needs you to allow LumpForge to manage all files to enable large-file mode. Normal mode will continue to use only the folder you select.</string>
+    <string name="continue" formatted="false">Continue</string>
+    <string name="storage_locations" formatted="false">Storage locations</string>
+    <string name="parent_folder" formatted="false">Up one level</string>
+    <string name="no_archives_found" formatted="false">No WAD, PK3 or ZIP files were found in this folder.</string>
+    <string name="archive_settings" formatted="false">File settings</string>
+    <string name="audio_settings_button" formatted="false">Audio settings</string>
 </resources>

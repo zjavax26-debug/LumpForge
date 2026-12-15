@@ -263,6 +263,21 @@ object LumpForgeText {
         "No se pudo reconstruir la textura." to R.string.texture_no_preview,
         "Luz oscilante" to R.string.sector_oscillating_light,
         "Secreto" to R.string.sector_secret,
+        "Inicio" to R.string.home,
+        "Tema" to R.string.theme,
+        "Sistema" to R.string.system,
+        "Oscuro" to R.string.dark,
+        "Claro" to R.string.light,
+        "Modo archivos grandes" to R.string.large_file_mode,
+        "Permite navegar los almacenamientos del teléfono y abrir WAD, PK3 y ZIP directamente desde su ubicación original." to R.string.large_file_mode_info,
+        "Acceso a todos los archivos" to R.string.all_files_access_title,
+        "Android necesita que autorices a LumpForge a administrar todos los archivos para activar el modo archivos grandes. El modo normal seguirá usando únicamente la carpeta que selecciones." to R.string.all_files_access_message,
+        "Continuar" to R.string.continue,
+        "Almacenamientos" to R.string.storage_locations,
+        "Subir nivel" to R.string.parent_folder,
+        "No hay archivos WAD, PK3 o ZIP en esta carpeta." to R.string.no_archives_found,
+        "Ajustes de archivos" to R.string.archive_settings,
+        "Ajustes de audio" to R.string.audio_settings_button,
     )
 
     fun resolve(context: Context, source: String): String {
