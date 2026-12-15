@@ -1,0 +1,68 @@
+name: Publish existing libADLMIDI R8 artifact
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - ".github/workflows/publish-libadlmidi-r8.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Add prebuilt libADLMIDI APK to the R8 release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: lumpforge-audio-addons-r8-v1.0.0
+      CANDIDATE_RUN_ID: "49395823564"
+      CANDIDATE_ARTIFACT_NAME: LumpForge-libADLMIDI-candidate-ab0ebbd81ce494ecfeb2c8c054da6bd0f841ae2b
+    steps:
+      - name: Download the already-built R8 candidate (no Gradle build)
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.CANDIDATE_ARTIFACT_NAME }}
+          path: ${{ runner.temp }}/libadlmidi-r8
+          run-id: ${{ env.CANDIDATE_RUN_ID }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+
+      - name: Verify the existing artifact files
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/libadlmidi-r8"
+          test -s "LumpForge-libADLMIDI-1.0.0-R8.apk"
+          test -s "LumpForge-libADLMIDI-1.0.0-source.tar.gz"
+          test -s "libADLMIDI-1.6.2.1-upstream-source.tar.gz"
+          sha256sum             "LumpForge-libADLMIDI-1.0.0-R8.apk"             "LumpForge-libADLMIDI-1.0.0-source.tar.gz"             "libADLMIDI-1.6.2.1-upstream-source.tar.gz"
+
+      - name: Upload prebuilt APK and corresponding source to the existing R8 release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/libadlmidi-r8"
+          gh release upload "$RELEASE_TAG"             "LumpForge-libADLMIDI-1.0.0-R8.apk"             "LumpForge-libADLMIDI-1.0.0-source.tar.gz"             "libADLMIDI-1.6.2.1-upstream-source.tar.gz"             --repo "$GITHUB_REPOSITORY"             --clobber
+
+      - name: Add libADLMIDI details to the existing release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/audio-addon-release-notes.md"
+          gh release view "$RELEASE_TAG"             --repo "$GITHUB_REPOSITORY"             --json body --jq .body > "$NOTES_FILE"
+
+          if ! grep -q "## libADLMIDI 1.0.0 (R8)" "$NOTES_FILE"; then
+            cat >> "$NOTES_FILE" <<'NOTES'
+
+          ## libADLMIDI 1.0.0 (R8)
+          - Android 11 or newer; arm64-v8a.
+          - Uses the embedded OPL/FM banks; no .sf2 or .sf3 SoundFont is required.
+          - Signed with the same release certificate as LumpForge, FluidSynth and TinySoundFont.
+          - Corresponding source archives: `LumpForge-libADLMIDI-1.0.0-source.tar.gz` and `libADLMIDI-1.6.2.1-upstream-source.tar.gz`.
+          NOTES
+          fi
+
+          gh release edit "$RELEASE_TAG"             --repo "$GITHUB_REPOSITORY"             --notes-file "$NOTES_FILE"
