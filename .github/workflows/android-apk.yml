@@ -46,6 +46,9 @@ jobs:
           test -s "$RUNNER_TEMP/LumpForge-release-key.jks"
           echo "RELEASE_STORE_FILE=$RUNNER_TEMP/LumpForge-release-key.jks" >> "$GITHUB_ENV"
 
+      - name: Run archive regression tests
+        run: gradle --no-daemon :app:testReleaseUnitTest
+
       - name: Build signed Release APKs
         run: >
           gradle --no-daemon :app:assembleRelease
