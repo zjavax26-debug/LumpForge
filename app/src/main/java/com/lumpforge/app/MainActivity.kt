@@ -324,8 +324,28 @@ private fun LumpForgeApp(
     var musicPlaybackState by remember { mutableStateOf("stopped") }
     var playingMusicIndex by remember { mutableStateOf<Int?>(null) }
     var playingMusicWadUri by remember { mutableStateOf<String?>(null) }
-    var rootFolder by remember { mutableStateOf<DocumentFile?>(null) }
-    var currentFolder by remember { mutableStateOf<DocumentFile?>(null) }
+    val restoredNormalFolder = remember {
+        val savedUri = workspacePreferences.getString("normal_folder_uri", null)
+        if (savedUri.isNullOrBlank()) {
+            null
+        } else {
+            runCatching {
+                val uri = Uri.parse(savedUri)
+                val hasReadGrant = context.contentResolver.persistedUriPermissions.any {
+                    it.uri == uri && it.isReadPermission
+                }
+                if (!hasReadGrant) {
+                    null
+                } else {
+                    DocumentFile.fromTreeUri(context, uri)?.takeIf {
+                        it.exists() && it.isDirectory && it.canRead()
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+    var rootFolder by remember { mutableStateOf(restoredNormalFolder) }
+    var currentFolder by remember { mutableStateOf(restoredNormalFolder) }
     var entries by remember { mutableStateOf<List<BrowserEntry>>(emptyList()) }
     val browserListState = rememberLazyListState()
     var selectedEntry by remember { mutableStateOf<BrowserEntry?>(null) }
@@ -1270,6 +1290,7 @@ private fun LumpForgeApp(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
+            var hasPersistentReadGrant = false
             try {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
@@ -1277,14 +1298,56 @@ private fun LumpForgeApp(
                         Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
             } catch (_: SecurityException) {
-                // Some document providers grant only temporary access.
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
             }
+            hasPersistentReadGrant = context.contentResolver.persistedUriPermissions.any {
+                it.uri == uri && it.isReadPermission
+            }
+
+            val previousUri = workspacePreferences.getString("normal_folder_uri", null)
+            if (hasPersistentReadGrant) {
+                workspacePreferences.edit().putString("normal_folder_uri", uri.toString()).apply()
+
+                if (!previousUri.isNullOrBlank() && previousUri != uri.toString()) {
+                    val oldUri = Uri.parse(previousUri)
+                    val oldGrant = context.contentResolver.persistedUriPermissions.firstOrNull {
+                        it.uri == oldUri
+                    }
+                    if (oldGrant != null) {
+                        var oldFlags = 0
+                        if (oldGrant.isReadPermission) {
+                            oldFlags = oldFlags or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        }
+                        if (oldGrant.isWritePermission) {
+                            oldFlags = oldFlags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        }
+                        if (oldFlags != 0) {
+                            runCatching {
+                                context.contentResolver.releasePersistableUriPermission(oldUri, oldFlags)
+                            }
+                        }
+                    }
+                }
+            } else {
+                // This provider did not offer a persistable grant. Keep access for this session,
+                // but don't claim the folder can be restored after the app is closed.
+                previewMessage = "Este proveedor no permite recordar el acceso a la carpeta. El acceso actual seguirá activo hasta cerrar la app."
+            }
+
             val folder = DocumentFile.fromTreeUri(context, uri)
             rootFolder = folder
             currentFolder = folder
             selectedEntry = null
             openedWad = null
             wadArchive = null
+            openedZip = null
+            activeWorkspaceTabId = "home"
+            openWorkspaceTabs = emptyList()
         }
     }
 

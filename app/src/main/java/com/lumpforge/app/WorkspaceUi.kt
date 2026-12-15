@@ -106,6 +106,7 @@ internal fun WorkspaceGlyph(
                 )
             }
         }
+        }
     }
 }
 
@@ -122,11 +123,11 @@ internal fun WorkspaceTabStrip(
             .fillMaxWidth()
             .height(56.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // Home remains outside the horizontally scrollable tab viewport.
         Surface(
             modifier = Modifier
                 .size(44.dp)
@@ -150,6 +151,13 @@ internal fun WorkspaceTabStrip(
                     .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
             )
         }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
         tabs.forEach { tab ->
             val selected = activeTabId == tab.id
             Surface(

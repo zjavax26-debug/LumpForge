@@ -24,13 +24,15 @@ The interface takes inspiration from advanced file managers, but it is not inten
 - The FluidSynth companion requires a user-selected SoundFont 2 (.sf2) file.
 - TinySoundFont remains planned as a separate optional engine.
 
-## Current prototype
-- Select a folder through Android's Storage Access Framework.
-- Browse folders and list their files.
-- Show basic file type and size information.
-- Select a file to inspect its basic details.
+## Current workspace
+- Select a normal-mode folder once; LumpForge stores the SAF tree URI and restores it on later launches while Android retains the persistent permission.
+- Change the saved folder manually from Settings. When the new provider grant is persistent, the previous stored folder grant is released.
+- Large-file mode is separate and opt-in; it browses mounted storage volumes and WAD/PK3/ZIP files directly after Android all-files access is granted.
+- The Home tab remains fixed while archive tabs scroll independently.
+- WAD resources retain the existing Doom-specific preview, MIDI, sound and map-editing tools.
+- PK3/ZIP exposes every archive entry, duplicate occurrences, safe path warnings, entry export/replacement, duplicate policy, Save copy and protected overwrite in large-file mode.
 
-Folder access is limited to the location explicitly selected by the user. WAD/PK3 archive inspection, multi-selection, tabs, preview panes, and editing tools will be added in later iterations.
+See `docs/ARCHIVE_WORKSPACE_IMPLEMENTATION.md` for archive limits, safety rules and current stage status.
 
 ## Build
 The GitHub Actions workflow builds and signs a Release APK on pushes to `main` and on manual dispatch. Debug builds are disabled. Download the APK from the workflow run's Artifacts section.

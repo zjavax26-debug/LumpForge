@@ -28,21 +28,15 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 - Top-left hamburger opens the intentionally empty navigation drawer.
 - Top-right overflow menu exposes Settings; the app settings dialog contains theme, language, audio and file-access settings.
 - Fixed, non-closable Home tab plus closable archive tabs.
-- Normal mode retains the existing SAF folder-tree picker; Home returns to the originally authorized folder.
+- Normal mode retains the existing SAF folder-tree picker. The selected tree URI is stored in app preferences and restored on the next launch only when Android still lists its persistent read grant. Changing folders replaces the saved URI and releases the previous tree grant when possible.
 - Large-file mode is opt-in and re-checks Android's all-files access permission on resume.
 - Large-file Home lists primary and mounted storage volumes, then folders and WAD/PK3/ZIP files only; archives are opened by direct path without staging the whole source archive into cache.
 - Normal-mode PK3/ZIP files are staged to cache with a 64 MB input cap before indexing.
 
 
-- Fixed Home tab, closable archive tabs, left navigation drawer and top-right Settings menu.
-- Normal mode keeps the existing SAF folder-tree permission and folder navigation unchanged.
-- Large-file mode requests Android all-files access only after explicit user action; permission is rechecked on resume and revoked access disables the mode.
-- Large-file browser lists storage roots, navigates folders, and shows only WAD, PK3 and ZIP files beside directories. Archive files are opened from their original paths, not copied into app cache.
-- New theme preference (System / Dark / Light); Dark is the initial appearance.
-
 ## Stage 3 — archive editing UI (in progress)
 
-- PK3/ZIP tabs now browse virtual folders, all file types, physical entry indices, duplicate occurrences, and unsafe path warnings. Entry export/replacement actions, duplicate-choice prompt, Save copy and Overwrite original remain for the next editing increment.
+- PK3/ZIP tabs now browse virtual folders, all file types, physical entry indices, duplicate occurrences, and unsafe path warnings. Entry export/replacement, duplicate-choice prompt, Save copy and protected Overwrite original are implemented.
 - WAD map editing and MIDI/audio features remain available.
 - Remaining format-specific editors (text, images, sound, maps, scripts) will be connected to the common archive entry model without flattening duplicate names.
 
