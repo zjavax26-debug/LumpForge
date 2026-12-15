@@ -226,7 +226,7 @@
     <string name="dark" formatted="false">Dark</string>
     <string name="light" formatted="false">Light</string>
     <string name="large_file_mode" formatted="false">Large-file mode</string>
-    <string name="large_file_mode_info" formatted="false">Browse the phone's storage volumes and open WAD, PK3 and ZIP archives directly from their original locations.</string>
+    <string name="large_file_mode_info" formatted="false">Browse available storage volumes and open WAD, PK3 and ZIP archives directly from their original locations.</string>
     <string name="all_files_access_title" formatted="false">All-files access</string>
     <string name="all_files_access_message" formatted="false">Android needs you to allow LumpForge to manage all files to enable large-file mode. Normal mode will continue to use only the folder you select.</string>
     <string name="continue_action" formatted="false">Continue</string>
