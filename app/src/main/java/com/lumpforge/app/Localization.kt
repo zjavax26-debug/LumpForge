@@ -278,6 +278,20 @@ object LumpForgeText {
         "No hay archivos WAD, PK3 o ZIP en esta carpeta." to R.string.no_archives_found,
         "Ajustes de archivos" to R.string.archive_settings,
         "Ajustes de audio" to R.string.audio_settings_button,
+        "Almacenamientos disponibles" to R.string.storage_available,
+        "Almacenamientos" to R.string.storage,
+        "No hay almacenamientos disponibles." to R.string.no_storage,
+        "No hay archivos WAD, PK3 o ZIP en esta carpeta." to R.string.no_archives,
+        "Contenido" to R.string.contents,
+        "Ruta no segura" to R.string.unsafe_path,
+        "Duplicado" to R.string.duplicate,
+        "Carpeta" to R.string.folder,
+        "Exportar" to R.string.export,
+        "Reemplazar" to R.string.replace,
+        "files" to R.string.files_label,
+        "duplicate groups" to R.string.duplicate_groups,
+        "expanded" to R.string.expanded,
+        "repeated entries are preserved as separate resources." to R.string.repeated_entries,
     )
 
     fun resolve(context: Context, source: String): String {

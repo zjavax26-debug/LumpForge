@@ -235,4 +235,18 @@
     <string name="no_archives_found" formatted="false">No hay archivos WAD, PK3 o ZIP en esta carpeta.</string>
     <string name="archive_settings" formatted="false">Ajustes de archivos</string>
     <string name="audio_settings_button" formatted="false">Ajustes de audio</string>
+    <string name="storage_available" formatted="false">Almacenamientos disponibles</string>
+    <string name="storage" formatted="false">Almacenamientos</string>
+    <string name="no_storage" formatted="false">No hay almacenamientos disponibles.</string>
+    <string name="no_archives" formatted="false">No hay archivos WAD, PK3 o ZIP en esta carpeta.</string>
+    <string name="contents" formatted="false">Contenido</string>
+    <string name="unsafe_path" formatted="false">Ruta no segura</string>
+    <string name="duplicate" formatted="false">Duplicado</string>
+    <string name="folder" formatted="false">Carpeta</string>
+    <string name="export" formatted="false">Exportar</string>
+    <string name="replace" formatted="false">Reemplazar</string>
+    <string name="files_label" formatted="false">files</string>
+    <string name="duplicate_groups" formatted="false">duplicate groups</string>
+    <string name="expanded" formatted="false">expanded</string>
+    <string name="repeated_entries" formatted="false">repeated entries are preserved as separate resources.</string>
 </resources>
