@@ -204,4 +204,18 @@
     <string name="sector_damage_20" formatted="false">Suelo dañino (20 %)</string>
     <string name="sector_flicker2" formatted="false">Luz con parpadeo aleatorio</string>
     <string name="unknown_bits" formatted="false">Bits no interpretados: </string>
+    <string name="floor_texture_input" formatted="false">Textura del suelo (máximo 8 caracteres)</string>
+    <string name="ceiling_texture_input" formatted="false">Textura del techo (máximo 8 caracteres)</string>
+    <string name="lighting_input" formatted="false">Iluminación (0–255)</string>
+    <string name="special_input" formatted="false">Especial (0–65535)</string>
+    <string name="tag_input" formatted="false">Tag (0–65535)</string>
+    <string name="music_stopped" formatted="false">Reproducción musical detenida.</string>
+    <string name="definition_not_image" formatted="false">Este recurso contiene datos de definición, no una imagen individual.</string>
+    <string name="midi_ready_export" formatted="false">Pista lista para exportar. Selecciona un SoundFont .sf2 para reproducirla aquí.</string>
+    <string name="soundfont_needed" formatted="false"> necesita un SoundFont .sf2. Selecciónalo en Ajustes de audio.</string>
+    <string name="request_pause" formatted="false">Solicitando pausa a FluidSynth…</string>
+    <string name="request_resume" formatted="false">Solicitando reanudación a FluidSynth…</string>
+    <string name="patches_found" formatted="false">Todos los parches se encontraron y se decodificaron.</string>
+    <string name="texture_no_preview" formatted="false">No se pudo reconstruir la textura.</string>
+    <string name="texture_data_only" formatted="false">Este recurso contiene datos de definición, no una imagen individual.</string>
 </resources>
