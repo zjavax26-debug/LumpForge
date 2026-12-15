@@ -296,6 +296,7 @@ private fun LumpForgeApp(
     var pendingZipReplaceEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var pendingZipReplaceSource by remember { mutableStateOf<File?>(null) }
     var pendingZipOriginalFile by remember { mutableStateOf<File?>(null) }
+    var pendingZipOriginalDocument by remember { mutableStateOf<DocumentFile?>(null) }
     var pendingZipReplacementBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingZipSaveCopyFile by remember { mutableStateOf<File?>(null) }
     var zipStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -1002,6 +1003,7 @@ private fun LumpForgeApp(
             pendingZipReplaceEntry = null
             pendingZipReplaceSource = null
             pendingZipOriginalFile = null
+            pendingZipOriginalDocument = null
         } else {
             val entry = pendingZipReplaceEntry
             val source = pendingZipReplaceSource
@@ -1041,6 +1043,7 @@ private fun LumpForgeApp(
                         pendingZipReplaceEntry = null
                         pendingZipReplaceSource = null
                         pendingZipOriginalFile = null
+            pendingZipOriginalDocument = null
                         pendingZipReplacementBytes = null
                         zipLoadError = error.localizedMessage ?: "Could not read the replacement file."
                     }
@@ -1057,6 +1060,7 @@ private fun LumpForgeApp(
         pendingZipReplaceEntry = null
         pendingZipReplaceSource = null
         pendingZipOriginalFile = null
+            pendingZipOriginalDocument = null
         pendingZipReplacementBytes = null
         if (uri != null && prepared != null) {
             coroutineScope.launch {
@@ -1120,6 +1124,7 @@ private fun LumpForgeApp(
                 pendingZipReplaceEntry = null
                 pendingZipReplaceSource = null
                 pendingZipOriginalFile = null
+            pendingZipOriginalDocument = null
                 pendingZipReplacementBytes = null
             }
         }
@@ -1128,37 +1133,85 @@ private fun LumpForgeApp(
     fun startZipOverwrite() {
         showZipOverwriteDialog = false
         coroutineScope.launch {
+            var preparedSafCopy: File? = null
+            var refreshedSafCopy: File? = null
             try {
-                val source = pendingZipOriginalFile
-                    ?: throw IllegalStateException("Overwrite is only available for an archive opened in large-file mode.")
+                val directSource = pendingZipOriginalFile
+                val documentSource = pendingZipOriginalDocument
+                    ?: throw IllegalStateException("The original archive is no longer available.")
                 val entry = pendingZipReplaceEntry
                     ?: throw IllegalStateException("No archive entry is selected.")
                 val replacement = pendingZipReplacementBytes
                     ?: throw IllegalStateException("No replacement data is available.")
-                val backup = withContext(Dispatchers.IO) {
-                    LumpArchiveFileWriter.overwriteSafely(
-                        source = source,
-                        targetEntryIndex = entry.index,
-                        replacementBytes = replacement,
-                        replacementEntryName = entry.name,
-                        preserveDuplicates = preserveZipDuplicates,
-                        createBackup = true
-                    )
+
+                val backupName = if (directSource != null) {
+                    val backup = withContext(Dispatchers.IO) {
+                        LumpArchiveFileWriter.overwriteSafely(
+                            source = directSource,
+                            targetEntryIndex = entry.index,
+                            replacementBytes = replacement,
+                            replacementEntryName = entry.name,
+                            preserveDuplicates = preserveZipDuplicates,
+                            createBackup = true
+                        )
+                    }
+                    val refreshed = withContext(Dispatchers.IO) { LumpArchiveReader.read(directSource) }
+                    zipBackingFile = directSource
+                    zipArchive = refreshed
+                    backup?.name ?: ""
+                } else {
+                    preparedSafCopy = prepareZipArchiveCopy()
+                    val backup = withContext(Dispatchers.IO) {
+                        overwriteSafDocumentSafely(
+                            context = context,
+                            source = documentSource,
+                            preparedArchive = requireNotNull(preparedSafCopy)
+                        )
+                    }
+                    refreshedSafCopy = withContext(Dispatchers.IO) {
+                        val refreshedFile = File.createTempFile(
+                            "lumpforge-refreshed-",
+                            ".zip",
+                            context.cacheDir
+                        )
+                        try {
+                            val input = context.contentResolver.openInputStream(documentSource.uri)
+                                ?: throw IllegalStateException("Android could not reopen the saved archive.")
+                            input.use { sourceStream ->
+                                refreshedFile.outputStream().buffered().use { output ->
+                                    sourceStream.copyTo(output)
+                                }
+                            }
+                            LumpArchiveReader.read(refreshedFile)
+                            refreshedFile
+                        } catch (error: Exception) {
+                            refreshedFile.delete()
+                            throw error
+                        }
+                    }
+                    val oldCache = zipOwnedCacheFile
+                    zipOwnedCacheFile = refreshedSafCopy
+                    zipBackingFile = refreshedSafCopy
+                    zipArchive = withContext(Dispatchers.IO) { LumpArchiveReader.read(refreshedSafCopy!!) }
+                    oldCache?.takeIf { it != refreshedSafCopy }?.delete()
+                    backup.name ?: ""
                 }
-                val refreshed = withContext(Dispatchers.IO) { LumpArchiveReader.read(source) }
-                zipArchive = refreshed
-                selectedArchiveEntry = refreshed.entries.getOrNull(entry.index)
-                zipStatusMessage = if (backup != null) {
-                    "Archivo sobrescrito. Respaldo: " + backup.name
+
+                selectedArchiveEntry = zipArchive?.entries?.getOrNull(entry.index)
+                zipStatusMessage = if (backupName.isNotBlank()) {
+                    "Archivo sobrescrito. Respaldo: " + backupName
                 } else {
                     "Archivo sobrescrito."
                 }
             } catch (error: Exception) {
                 zipLoadError = error.localizedMessage ?: "Could not overwrite the archive."
+                refreshedSafCopy?.delete()
             } finally {
+                preparedSafCopy?.delete()
                 pendingZipReplaceEntry = null
                 pendingZipReplaceSource = null
                 pendingZipOriginalFile = null
+                pendingZipOriginalDocument = null
                 pendingZipReplacementBytes = null
             }
         }
@@ -1983,6 +2036,7 @@ private fun LumpForgeApp(
                             pendingZipReplaceEntry = entry
                             pendingZipReplaceSource = source
                             pendingZipOriginalFile = openedZip?.directFile
+                            pendingZipOriginalDocument = openedZip?.document
                             zipReplacementPicker.launch(arrayOf("*/*"))
                         }
                     }
@@ -2213,6 +2267,7 @@ private fun LumpForgeApp(
                 pendingZipReplaceEntry = null
                 pendingZipReplaceSource = null
                 pendingZipOriginalFile = null
+            pendingZipOriginalDocument = null
                 pendingZipReplacementBytes = null
             },
             title = { Text(lfText("Entradas duplicadas")) },
@@ -2243,13 +2298,18 @@ private fun LumpForgeApp(
     }
 
     if (showZipSaveDialog) {
-        val canOverwrite = pendingZipOriginalFile?.let { it.isFile && it.canWrite() } == true
+        val canOverwrite =
+            pendingZipOriginalFile?.let { it.isFile && it.canWrite() } == true ||
+                pendingZipOriginalDocument?.let {
+                    it.isFile && it.canWrite() && it.parentFile?.canWrite() == true
+                } == true
         AlertDialog(
             onDismissRequest = {
                 showZipSaveDialog = false
                 pendingZipReplaceEntry = null
                 pendingZipReplaceSource = null
                 pendingZipOriginalFile = null
+            pendingZipOriginalDocument = null
                 pendingZipReplacementBytes = null
             },
             title = { Text(lfText("Guardar archivo")) },
@@ -2269,6 +2329,7 @@ private fun LumpForgeApp(
                     pendingZipReplaceEntry = null
                     pendingZipReplaceSource = null
                     pendingZipOriginalFile = null
+            pendingZipOriginalDocument = null
                     pendingZipReplacementBytes = null
                 }) { Text(lfText("Cancelar")) }
             },
@@ -3616,6 +3677,105 @@ private fun FileRow(
     }
 }
 
+
+private fun nextSafBackupName(parent: DocumentFile, originalName: String): String {
+    val first = originalName + ".bk"
+    if (parent.findFile(first) == null) return first
+    val dot = originalName.lastIndexOf('.')
+    val stem = if (dot > 0) originalName.substring(0, dot) else originalName
+    val extension = if (dot > 0) originalName.substring(dot) else ""
+    var suffix = 1
+    var candidate: String
+    do {
+        candidate = stem + "-" + suffix + extension + ".bk"
+        suffix++
+    } while (parent.findFile(candidate) != null)
+    return candidate
+}
+
+/**
+ * SAF-safe overwrite for normal mode. It first copies the entire original to a
+ * collision-safe sibling .bk file, writes the already rebuilt archive to the
+ * selected document, then re-reads and validates the result. If writing or
+ * validation fails, it attempts to restore the original from the backup.
+ */
+private fun overwriteSafDocumentSafely(
+    context: Context,
+    source: DocumentFile,
+    preparedArchive: File
+): DocumentFile {
+    require(source.isFile && source.canWrite()) {
+        "The selected SAF archive is not writable. Use Save archive copy instead."
+    }
+    require(preparedArchive.isFile && preparedArchive.canRead()) {
+        "The rebuilt archive is unavailable."
+    }
+    LumpArchiveReader.read(preparedArchive)
+    val parent = source.parentFile
+        ?: throw IllegalArgumentException("The selected SAF archive has no writable parent folder.")
+    require(parent.canWrite()) { "Android does not allow creating a backup in this folder." }
+    val originalName = source.name
+        ?: throw IllegalArgumentException("The selected SAF archive has no file name.")
+    val backup = parent.createFile(
+        source.type ?: "application/octet-stream",
+        nextSafBackupName(parent, originalName)
+    ) ?: throw IllegalStateException("Could not create a backup next to the original archive.")
+
+    var backupComplete = false
+    try {
+        val originalInput = context.contentResolver.openInputStream(source.uri)
+            ?: throw IllegalStateException("Android could not read the original archive.")
+        val backupOutput = context.contentResolver.openOutputStream(backup.uri, "wt")
+            ?: throw IllegalStateException("Android could not write the backup file.")
+        originalInput.use { input -> backupOutput.use { output -> input.copyTo(output) } }
+        backupComplete = true
+
+        try {
+            val output = context.contentResolver.openOutputStream(source.uri, "wt")
+                ?: throw IllegalStateException("Android could not overwrite the selected archive.")
+            preparedArchive.inputStream().buffered().use { input ->
+                output.use { input.copyTo(it) }
+            }
+
+            val verification = File.createTempFile(
+                "lumpforge-saf-verify-",
+                ".zip",
+                context.cacheDir
+            )
+            try {
+                val savedInput = context.contentResolver.openInputStream(source.uri)
+                    ?: throw IllegalStateException("Android could not verify the saved archive.")
+                savedInput.use { input ->
+                    verification.outputStream().buffered().use { output -> input.copyTo(output) }
+                }
+                LumpArchiveReader.read(verification)
+            } finally {
+                verification.delete()
+            }
+            return backup
+        } catch (writeError: Exception) {
+            try {
+                val backupInput = context.contentResolver.openInputStream(backup.uri)
+                    ?: throw IllegalStateException("The backup file cannot be read for recovery.")
+                val restoreOutput = context.contentResolver.openOutputStream(source.uri, "wt")
+                    ?: throw IllegalStateException("The original archive cannot be restored.")
+                backupInput.use { input -> restoreOutput.use { output -> input.copyTo(output) } }
+            } catch (restoreError: Exception) {
+                throw IllegalStateException(
+                    "The overwrite failed and automatic restoration was unsuccessful. The original remains in the backup file " + backup.name,
+                    restoreError
+                )
+            }
+            throw IllegalStateException(
+                "The overwrite failed. The original archive was restored from its backup.",
+                writeError
+            )
+        }
+    } catch (error: Exception) {
+        if (!backupComplete) backup.delete()
+        throw error
+    }
+}
 
 private fun isSupportedArchiveFile(file: File): Boolean =
     file.extension.lowercase(Locale.ROOT) in setOf("wad", "pk3", "zip")
