@@ -248,6 +248,20 @@ object LumpForgeText {
         "Suelo dañino (20 %)" to R.string.sector_damage_20,
         "Luz con parpadeo aleatorio" to R.string.sector_flicker2,
         "Bits no interpretados: " to R.string.unknown_bits
+        "Textura del suelo (máximo 8 caracteres)" to R.string.floor_texture_input,
+        "Textura del techo (máximo 8 caracteres)" to R.string.ceiling_texture_input,
+        "Iluminación (0–255)" to R.string.lighting_input,
+        "Especial (0–65535)" to R.string.special_input,
+        "Tag (0–65535)" to R.string.tag_input,
+        "Reproducción musical detenida." to R.string.music_stopped,
+        "Este recurso contiene datos de definición, no una imagen individual." to R.string.definition_not_image,
+        "Pista lista para exportar. Selecciona un SoundFont .sf2 para reproducirla aquí." to R.string.midi_ready_export,
+        " necesita un SoundFont .sf2. Selecciónalo en Ajustes de audio." to R.string.soundfont_needed,
+        "Solicitando pausa a FluidSynth…" to R.string.request_pause,
+        "Solicitando reanudación a FluidSynth…" to R.string.request_resume,
+        "Todos los parches se encontraron y se decodificaron." to R.string.patches_found,
+        "No se pudo reconstruir la textura." to R.string.texture_no_preview,
+        "Este recurso contiene datos de definición, no una imagen individual." to R.string.texture_data_only,
     )
 
     fun resolve(context: Context, source: String): String {
@@ -332,6 +346,43 @@ object LumpForgeText {
         if (source.startsWith("No se pudo enviar los archivos requeridos al complemento.")) {
             return "Could not send the required files to the add-on."
         }
+        if (source == "Solicitando pausa a FluidSynth…") return "Requesting FluidSynth pause…"
+        if (source == "Solicitando reanudación a FluidSynth…") return "Requesting FluidSynth resume…"
+        if (source == "Reproducción musical detenida.") return "Music playback stopped."
+        if (source.endsWith(": música en pausa.")) return source.removeSuffix(": música en pausa.") + ": music paused."
+        if (source.endsWith(" se desconectó. Android está intentando reiniciar el complemento.")) {
+            return source.removeSuffix(" se desconectó. Android está intentando reiniciar el complemento.") +
+                " disconnected. Android is trying to restart the add-on."
+        }
+        if (source.endsWith(" está preparando el motor de audio.")) {
+            return source.removeSuffix(" está preparando el motor de audio.") + " is preparing the audio engine."
+        }
+        if (source.startsWith("El complemento ") && source.endsWith(" informó un error.")) {
+            return "The add-on " + source.removePrefix("El complemento ").removeSuffix(" informó un error.") + " reported an error."
+        }
+        if (source.endsWith(" necesita un SoundFont .sf2. Selecciónalo en Ajustes de audio.")) {
+            return source.removeSuffix(" necesita un SoundFont .sf2. Selecciónalo en Ajustes de audio.") +
+                " requires a .sf2 SoundFont. Select one in Audio settings."
+        }
+        Regex("^Se encontraron (\\\\d+) texturas\\. Pulsa «Elegir textura» para explorarlas\\.$").matchEntire(source)?.let {
+            return "Found ${it.groupValues[1]} textures. Tap “Choose texture” to browse them."
+        }
+        Regex("^(\\\\d+) vértices · (\\\\d+) líneas · (\\\\d+) objetos · (\\\\d+) sectores\\.$").matchEntire(source)?.let {
+            return "${it.groupValues[1]} vertices · ${it.groupValues[2]} lines · ${it.groupValues[3]} objects · ${it.groupValues[4]} sectors."
+        }
+        if (source.startsWith("Líneas ignoradas por referencias no válidas: "))
+            return "Lines skipped due to invalid references: " + source.removePrefix("Líneas ignoradas por referencias no válidas: ")
+        if (source.startsWith("Formato gráfico no compatible: "))
+            return "Unsupported graphic format: " + source.removePrefix("Formato gráfico no compatible: ")
+        if (source.endsWith(" supera el límite de lectura."))
+            return source.removeSuffix(" supera el límite de lectura.") + " exceeds the read limit."
+        if (source.startsWith("Vista previa con la paleta de "))
+            return "Preview using the palette from " + source.removePrefix("Vista previa con la paleta de ")
+        if (source.startsWith("Textura compuesta "))
+            return source.replace("Textura compuesta ", "Composite texture ")
+                .replace(" Todos los parches se encontraron y se decodificaron.", " All patches were found and decoded.")
+        if (source.startsWith("Pista lista para exportar."))
+            return "Track ready to export. Select a .sf2 SoundFont to play it here."
         if (source.startsWith("Reproduciendo MIDI con "))
             return "Playing MIDI with " + source.removePrefix("Reproduciendo MIDI con ")
         if (source.startsWith("Preparando ") && source.endsWith("…"))
