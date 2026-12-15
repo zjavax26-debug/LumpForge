@@ -299,6 +299,40 @@ object LumpForgeText {
             val first = source.substringBefore(" · ")
             resources[first]?.let { return context.getString(it) + source.removePrefix(first) }
         }
+        if (source == "Inicio / marcador") return "Start / marker"
+        if (source.startsWith("IWAD base cargados (")) return source.replace("IWAD base cargados (", "Base IWADs loaded (")
+            .replace("): ", "): ")
+        if (source == "El complemento está procesando la pista.") return "The add-on is processing the track."
+        if (source.endsWith(" perdió temporalmente la conexión. Android está intentando reiniciar el complemento; el vínculo se mantiene.")) {
+            val engine = source.removeSuffix(" perdió temporalmente la conexión. Android está intentando reiniciar el complemento; el vínculo se mantiene.")
+            return "$engine temporarily lost its connection. Android is trying to restart the add-on; the binding is being retained."
+        }
+        if (source.startsWith("Android invalidó varias veces el vínculo con ")) {
+            return "Android invalidated the FluidSynth binding several times. " + source.removePrefix("Android invalidó varias veces el vínculo con ")
+        }
+        if (source.endsWith(" no publicó un servicio de audio disponible.")) {
+            return source.removeSuffix(" no publicó un servicio de audio disponible.") + " did not publish an available audio service."
+        }
+        if (source.startsWith("Android inició ")) return "Android started " + source.removePrefix("Android inició ")
+        if (source.startsWith("Android rechazó el inicio o el permiso del servicio ")) {
+            return "Android rejected the start or permission for service " + source.removePrefix("Android rechazó el inicio o el permiso del servicio ")
+        }
+        if (source.startsWith("El servicio se enlazó, pero no respondió al PING de Messenger")) {
+            return source.replace("El servicio se enlazó, pero no respondió al PING de Messenger", "The service bound, but did not answer the Messenger PING")
+                .replace("No se ha enviado todavía el archivo MIDI.", "The MIDI file has not been sent yet.")
+        }
+        if (source.startsWith("Orden PLAY enviada; esperando que FluidSynth informe su primera etapa.")) {
+            return "PLAY command sent; waiting for FluidSynth's first progress update."
+        }
+        if (source.startsWith("Reproducción detenida durante la reconexión.")) {
+            return "Playback stopped while reconnecting."
+        }
+        if (source.endsWith(" no está conectado.")) {
+            return source.removeSuffix(" no está conectado.") + " is not connected."
+        }
+        if (source.startsWith("No se pudo enviar los archivos requeridos al complemento.")) {
+            return "Could not send the required files to the add-on."
+        }
         if (source.startsWith("Reproduciendo MIDI con "))
             return "Playing MIDI with " + source.removePrefix("Reproduciendo MIDI con ")
         if (source.startsWith("Preparando ") && source.endsWith("…"))
