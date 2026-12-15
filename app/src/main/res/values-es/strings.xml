@@ -267,4 +267,8 @@
     <string name="archive_copy_saved" formatted="false">Copia de archivo guardada.</string>
     <string name="archive_overwritten" formatted="false">Archivo sobrescrito.</string>
     <string name="archive_overwritten_backup_prefix" formatted="false">Archivo sobrescrito. Respaldo: </string>
+    <string name="export_lump" formatted="false">Exportar lump</string>
+    <string name="replace_lump" formatted="false">Reemplazar lump</string>
+    <string name="archive_wad_overwrite_note" formatted="false">Al sobrescribir un WAD, LumpForge conserva los demás lumps, su orden y los duplicados que decidas mantener.</string>
+    <string name="archive_saf_backup_note" formatted="false">En modo normal, primero se crea una copia .bk junto al archivo. Si la escritura falla, LumpForge intenta restaurar el original.</string>
 </resources>

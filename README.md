@@ -30,7 +30,7 @@ The interface takes inspiration from advanced file managers, but it is not inten
 - Large-file mode is separate and opt-in; it browses mounted storage volumes and WAD/PK3/ZIP files directly after Android all-files access is granted.
 - The Home tab remains fixed while archive tabs scroll independently.
 - WAD resources retain the existing Doom-specific preview, MIDI, sound and map-editing tools.
-- PK3/ZIP exposes every archive entry, duplicate occurrences, safe path warnings, entry export/replacement, duplicate policy and Save copy. Overwrite original is available in normal SAF mode and large-file mode when the selected location is writable; it creates a collision-safe `.bk` backup first.
+- WAD and PK3/ZIP resources can be exported or replaced individually while preserving unrelated entries and their order. PK3/ZIP also shows duplicate occurrences and unsafe-path warnings; replacing duplicates asks whether to keep or remove other occurrences. Save copy is available in both modes. Overwrite original is available in normal SAF mode and large-file mode when the location is writable; it creates a collision-safe `.bk` backup first.
 
 See `docs/ARCHIVE_WORKSPACE_IMPLEMENTATION.md` for archive limits, safety rules and current stage status.
 

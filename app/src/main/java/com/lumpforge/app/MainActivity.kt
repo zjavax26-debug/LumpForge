@@ -389,6 +389,8 @@ private fun LumpForgeApp(
         val tab = WorkspaceTab(id, entry.name, format, entry)
         openWorkspaceTabs = openWorkspaceTabs.filterNot { it.id == id } + tab
         activeWorkspaceTabId = id
+        zipLoadError = null
+        zipStatusMessage = null
         selectedEntry = null
         selectedArchiveEntry = null
         zipFolderPrefix = ""
@@ -408,6 +410,8 @@ private fun LumpForgeApp(
         }
         val tab = openWorkspaceTabs.firstOrNull { it.id == tabId } ?: return
         activeWorkspaceTabId = tabId
+        zipLoadError = null
+        zipStatusMessage = null
         selectedEntry = null
         selectedArchiveEntry = null
         zipFolderPrefix = ""
@@ -1117,6 +1121,7 @@ private fun LumpForgeApp(
     }
 
     fun startZipSaveCopy() {
+        zipLoadError = null
         showZipSaveDialog = false
         coroutineScope.launch {
             try {
@@ -1139,6 +1144,7 @@ private fun LumpForgeApp(
 
     fun startZipOverwrite() {
         showZipOverwriteDialog = false
+        zipLoadError = null
         coroutineScope.launch {
             var preparedSafCopy: File? = null
             var refreshedSafCopy: File? = null
@@ -2112,6 +2118,7 @@ private fun LumpForgeApp(
                     },
                     onSelectEntry = { selectedArchiveEntry = it },
                     onExportEntry = { entry ->
+                        zipLoadError = null
                         val source = zipBackingFile
                         if (source != null) {
                             pendingZipExportEntry = entry
@@ -2123,6 +2130,7 @@ private fun LumpForgeApp(
                         }
                     },
                     onReplaceEntry = { entry ->
+                        zipLoadError = null
                         val source = zipBackingFile
                         if (source != null && !entry.unsafePath) {
                             pendingZipReplaceEntry = entry
@@ -2183,12 +2191,19 @@ private fun LumpForgeApp(
                         canExportArchiveEntry = selectedLump != null &&
                             wadBackingFile != null &&
                             selectedLump!!.size <= LumpArchiveReader.MAX_ZIP_ENTRY_BYTES,
-                        canReplaceArchiveEntry = selectedLump != null && wadBackingFile != null,
-                        archiveActionStatus = zipStatusMessage ?: wadIndexError,
+                        canReplaceArchiveEntry = wadArchiveIndex
+                            ?.entries
+                            ?.getOrNull(selectedLump?.index ?: -1)
+                            ?.let { entry ->
+                                !LumpArchiveReader.isWadNamespaceMarker(entry.name) &&
+                                    !LumpArchiveReader.isWadMapMarker(entry.name, entry.size)
+                            } == true && wadBackingFile != null,
+                        archiveActionStatus = zipLoadError ?: zipStatusMessage ?: wadIndexError,
                         onExportArchiveEntry = { lump ->
                             val source = wadBackingFile
                             val entry = wadArchiveIndex?.entries?.getOrNull(lump.index)
                             if (source != null && entry != null) {
+                                zipLoadError = null
                                 pendingZipExportEntry = entry
                                 pendingZipExportSource = source
                                 zipEntryExporter.launch(
@@ -2199,7 +2214,11 @@ private fun LumpForgeApp(
                         onReplaceArchiveEntry = { lump ->
                             val source = wadBackingFile
                             val entry = wadArchiveIndex?.entries?.getOrNull(lump.index)
-                            if (source != null && entry != null) {
+                            if (source != null && entry != null &&
+                                !LumpArchiveReader.isWadNamespaceMarker(entry.name) &&
+                                !LumpArchiveReader.isWadMapMarker(entry.name, entry.size)
+                            ) {
+                                zipLoadError = null
                                 pendingZipReplaceEntry = entry
                                 pendingZipReplaceSource = source
                                 pendingZipOriginalFile = openedWad?.directFile

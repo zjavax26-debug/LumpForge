@@ -267,4 +267,8 @@
     <string name="archive_copy_saved" formatted="false">Archive copy saved.</string>
     <string name="archive_overwritten" formatted="false">Archive overwritten.</string>
     <string name="archive_overwritten_backup_prefix" formatted="false">Archive overwritten. Backup: </string>
+    <string name="export_lump" formatted="false">Export lump</string>
+    <string name="replace_lump" formatted="false">Replace lump</string>
+    <string name="archive_wad_overwrite_note" formatted="false">When overwriting a WAD, LumpForge preserves all other lumps, their order, and any duplicates you choose to keep.</string>
+    <string name="archive_saf_backup_note" formatted="false">In normal mode, a .bk copy is created next to the archive first. If writing fails, LumpForge attempts to restore the original.</string>
 </resources>

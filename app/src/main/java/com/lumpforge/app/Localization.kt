@@ -310,6 +310,10 @@ object LumpForgeText {
         "Copia de archivo guardada." to R.string.archive_copy_saved,
         "Archivo sobrescrito." to R.string.archive_overwritten,
         "Archivo sobrescrito. Respaldo: " to R.string.archive_overwritten_backup_prefix,
+        "Exportar lump" to R.string.export_lump,
+        "Reemplazar lump" to R.string.replace_lump,
+        "Al sobrescribir un WAD, LumpForge conserva los demás lumps, su orden y los duplicados que decidas mantener." to R.string.archive_wad_overwrite_note,
+        "En modo normal, primero se crea una copia .bk junto al archivo. Si la escritura falla, LumpForge intenta restaurar el original." to R.string.archive_saf_backup_note,
     )
 
     fun resolve(context: Context, source: String): String {

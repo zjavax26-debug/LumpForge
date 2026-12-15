@@ -38,7 +38,7 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 
 - PK3/ZIP tabs now browse virtual folders, all file types, physical entry indices, duplicate occurrences, and unsafe path warnings. Entry export/replacement, duplicate-choice prompt, Save copy and protected Overwrite original are implemented.
 - WAD map editing and MIDI/audio features remain available.
-- Remaining format-specific editors (text, images, sound, maps, scripts) will be connected to the common archive entry model without flattening duplicate names.
+- WAD retains its existing Doom-specific preview, sound, MIDI, texture and map tools. PK3/ZIP currently supports safe entry-level export/replacement for every file type; dedicated in-app text/image/audio/script editors inside PK3/ZIP remain a later integration step.
 
 ## Safety invariants
 
