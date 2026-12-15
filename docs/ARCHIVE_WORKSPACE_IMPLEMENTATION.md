@@ -31,7 +31,7 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 - Normal mode retains the existing SAF folder-tree picker. The selected tree URI is stored in app preferences and restored on the next launch only when Android still lists its persistent read grant. Changing folders replaces the saved URI and releases the previous tree grant when possible.
 - Large-file mode is opt-in and re-checks Android's all-files access permission on resume.
 - Large-file Home lists primary and mounted storage volumes, then folders and WAD/PK3/ZIP files only; archives are opened by direct path without staging the whole source archive into cache.
-- Normal-mode PK3/ZIP files are staged to cache with a 64 MB input cap before indexing.
+- Normal-mode PK3/ZIP files are staged to cache with a 64 MB input cap before indexing. Normal-mode overwrite uses the user-granted SAF write access, makes a unique sibling backup first, and validates the saved archive; if the provider write or validation fails, it attempts to restore from the backup.
 
 
 ## Stage 3 — archive editing UI (in progress)
