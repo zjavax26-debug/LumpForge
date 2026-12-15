@@ -225,14 +225,25 @@ internal fun ZipArchiveBrowser(
     archive: LumpArchiveIndex,
     selectedEntry: LumpArchiveEntry?,
     currentPrefix: String,
+    statusMessage: String?,
     onOpenFolder: (String) -> Unit,
     onGoUp: () -> Unit,
-    onSelectEntry: (LumpArchiveEntry) -> Unit
+    onSelectEntry: (LumpArchiveEntry) -> Unit,
+    onExportEntry: (LumpArchiveEntry) -> Unit,
+    onReplaceEntry: (LumpArchiveEntry) -> Unit
 ) {
     val rows = remember(archive, currentPrefix) {
         buildArchiveBrowserRows(archive, currentPrefix)
     }
     Column(modifier = Modifier.fillMaxSize()) {
+        statusMessage?.let {
+            Text(
+                lfText(it),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -354,6 +365,19 @@ internal fun ZipArchiveBrowser(
                         color = if (entry.unsafePath) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            enabled = !entry.isDirectory && entry.size <= LumpArchiveReader.MAX_ZIP_ENTRY_BYTES,
+                            onClick = { onExportEntry(entry) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(lfText("Exportar")) }
+                        OutlinedButton(
+                            enabled = !entry.isDirectory && !entry.unsafePath &&
+                                entry.size <= LumpArchiveReader.MAX_SELECTED_ENTRY_BYTES,
+                            onClick = { onReplaceEntry(entry) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(lfText("Reemplazar")) }
+                    }
                 }
             }
         }
