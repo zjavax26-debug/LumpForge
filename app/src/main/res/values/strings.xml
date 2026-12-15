@@ -204,4 +204,18 @@
     <string name="sector_damage_20" formatted="false">Damaging floor (20%)</string>
     <string name="sector_flicker2" formatted="false">Randomly flickering light</string>
     <string name="unknown_bits" formatted="false">Uninterpreted bits: </string>
+    <string name="floor_texture_input" formatted="false">Floor texture (maximum 8 characters)</string>
+    <string name="ceiling_texture_input" formatted="false">Ceiling texture (maximum 8 characters)</string>
+    <string name="lighting_input" formatted="false">Light level (0–255)</string>
+    <string name="special_input" formatted="false">Special (0–65535)</string>
+    <string name="tag_input" formatted="false">Tag (0–65535)</string>
+    <string name="music_stopped" formatted="false">Music playback stopped.</string>
+    <string name="definition_not_image" formatted="false">This resource contains definition data, not an individual image.</string>
+    <string name="midi_ready_export" formatted="false">Track is ready to export. Select a .sf2 SoundFont to play it here.</string>
+    <string name="soundfont_needed" formatted="false"> requires a .sf2 SoundFont. Select one in Audio settings.</string>
+    <string name="request_pause" formatted="false">Requesting FluidSynth pause…</string>
+    <string name="request_resume" formatted="false">Requesting FluidSynth resume…</string>
+    <string name="patches_found" formatted="false">All patches were found and decoded.</string>
+    <string name="texture_no_preview" formatted="false">Could not reconstruct the texture.</string>
+    <string name="texture_data_only" formatted="false">This resource contains definition data, not an individual image.</string>
 </resources>
