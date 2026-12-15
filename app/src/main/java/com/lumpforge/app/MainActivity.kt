@@ -1497,30 +1497,55 @@ private fun LumpForgeApp(
         }
     }
 
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                modifier = Modifier.width(280.dp),
+                drawerContainerColor = MaterialTheme.colorScheme.surface
+            ) {
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(lfText("LumpForge"), fontWeight = FontWeight.SemiBold)
-                        Text(
-                            lfText(openedWad?.name ?: currentFolder?.name.orEmpty()),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+            Column {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = {
+                        IconButton(onClick = { coroutineScope.launch { drawerState.open() } }) {
+                            WorkspaceGlyph("menu")
+                        }
+                    },
+                    actions = {
+                        Box {
+                            IconButton(onClick = { topMenuExpanded = true }) {
+                                WorkspaceGlyph("more")
+                            }
+                            DropdownMenu(
+                                expanded = topMenuExpanded,
+                                onDismissRequest = { topMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(lfText("Ajustes")) },
+                                    onClick = {
+                                        topMenuExpanded = false
+                                        showAppSettings = true
+                                    }
+                                )
+                            }
+                        }
                     }
-                },
-                actions = {
-                    TextButton(onClick = { showAudioSettings = true }) {
-                        Text(lfText("Ajustes"))
-                    }
-                    TextButton(onClick = { folderPicker.launch(null) }) {
-                        Text(lfText("Elegir carpeta"))
-                    }
-                }
-            )
+                )
+                WorkspaceTabStrip(
+                    tabs = openWorkspaceTabs,
+                    activeTabId = activeWorkspaceTabId,
+                    onHome = { returnToHomeTab() },
+                    onSelect = { activateWorkspaceTab(it) },
+                    onClose = { closeWorkspaceTab(it) }
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -1541,7 +1566,7 @@ private fun LumpForgeApp(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (openedWad != null) {
+            if (openedWad != null || openedZip != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1551,9 +1576,10 @@ private fun LumpForgeApp(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            openedWad = null
+                            returnToHomeTab()
                             wadArchive = null
                             selectedLump = null
+                            zipArchive = null
                             loadError = null
                         }
                     ) {
@@ -1587,8 +1613,11 @@ private fun LumpForgeApp(
                         }
                     }
                     Text(
-                        lfText(wadArchive?.let { "${it.format} · ${it.lumps.size} recursos" }
-                            ?: "Leyendo directorio WAD…"),
+                        lfText(
+                            wadArchive?.let { "${it.format} · ${it.lumps.size} recursos" }
+                                ?: zipArchive?.let { "PK3/ZIP · ${it.entries.size} recursos" }
+                                ?: "Leyendo archivo…"
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1626,7 +1655,44 @@ private fun LumpForgeApp(
             }
 
             when {
-                rootFolder == null -> EmptyFolderState(
+                activeWorkspaceTabId == "home" && largeFileModeEnabled -> LargeFileHome(
+                    entries = largeEntries,
+                    currentFolder = largeCurrentFolder,
+                    isLoading = isLoadingLargeEntries,
+                    onNavigate = { largeCurrentFolder = it },
+                    onUp = { largeCurrentFolder = largeCurrentFolder?.parentFile },
+                    onOpenArchive = { openArchiveTab(it) }
+                )
+
+                openedZip != null && isLoadingZip -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) { CircularProgressIndicator() }
+
+                openedZip != null && zipLoadError != null -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(lfText(zipLoadError ?: "Error"), color = MaterialTheme.colorScheme.error)
+                }
+
+                openedZip != null && zipArchive != null -> ZipArchiveBrowser(
+                    archive = zipArchive!!,
+                    selectedEntry = selectedArchiveEntry,
+                    currentPrefix = zipFolderPrefix,
+                    onOpenFolder = { zipFolderPrefix = it },
+                    onGoUp = {
+                        zipFolderPrefix = zipFolderPrefix
+                            .trimEnd('/')
+                            .substringBeforeLast('/', "")
+                            .let { if (it.isEmpty()) "" else it + "/" }
+                    },
+                    onSelectEntry = { selectedArchiveEntry = it }
+                )
+
+                rootFolder == null && activeWorkspaceTabId == "home" -> EmptyFolderState(
                     onChooseFolder = { folderPicker.launch(null) }
                 )
 
@@ -1717,9 +1783,8 @@ private fun LumpForgeApp(
                                     if (entry.isDirectory) {
                                         currentFolder = entry.document
                                     } else if (entry.name.substringAfterLast('.', "")
-                                            .equals("wad", ignoreCase = true)) {
-                                        selectedEntry = null
-                                        openedWad = entry
+                                            .lowercase(Locale.ROOT) in setOf("wad", "pk3", "zip")) {
+                                        openArchiveTab(entry)
                                     } else {
                                         selectedEntry = entry
                                     }
@@ -1761,6 +1826,126 @@ private fun LumpForgeApp(
                 }
             }
         }
+    }
+    }
+
+    if (showAppSettings) {
+        AlertDialog(
+            onDismissRequest = { showAppSettings = false },
+            title = { Text(lfText("Ajustes")) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 500.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(lfText("Tema"), fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { onThemeModeChange("system") }) {
+                            Text(lfText("Sistema") + if (themeMode == "system") " ✓" else "")
+                        }
+                        TextButton(onClick = { onThemeModeChange("dark") }) {
+                            Text(lfText("Oscuro") + if (themeMode == "dark") " ✓" else "")
+                        }
+                        TextButton(onClick = { onThemeModeChange("light") }) {
+                            Text(lfText("Claro") + if (themeMode == "light") " ✓" else "")
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = largeFileModeEnabled,
+                            onCheckedChange = { enabled ->
+                                if (!enabled) {
+                                    largeFileModeEnabled = false
+                                    largeCurrentFolder = null
+                                    workspacePreferences.edit().putBoolean("large_file_mode", false).apply()
+                                } else if (Environment.isExternalStorageManager()) {
+                                    largeFileModeEnabled = true
+                                    workspacePreferences.edit().putBoolean("large_file_mode", true).apply()
+                                } else {
+                                    showLargeAccessDialog = true
+                                }
+                            }
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(lfText("Modo archivos grandes"), fontWeight = FontWeight.SemiBold)
+                            Text(
+                                lfText("Permite navegar los almacenamientos del teléfono y abrir WAD, PK3 y ZIP directamente desde su ubicación original."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showAppSettings = false
+                            folderPicker.launch(null)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(lfText("Elegir carpeta")) }
+                    OutlinedButton(
+                        onClick = {
+                            showAppSettings = false
+                            showAudioSettings = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(lfText("Ajustes de audio")) }
+                    OutlinedButton(
+                        onClick = {
+                            showAppSettings = false
+                            showLanguageDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(lfText("Idioma de la aplicación")) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAppSettings = false }) {
+                    Text(lfText("Cerrar"))
+                }
+            }
+        )
+    }
+
+    if (showLargeAccessDialog) {
+        AlertDialog(
+            onDismissRequest = { showLargeAccessDialog = false },
+            title = { Text(lfText("Acceso a todos los archivos")) },
+            text = {
+                Text(
+                    lfText("Android necesita que autorices a LumpForge a administrar todos los archivos para activar el modo archivos grandes. El modo normal seguirá usando únicamente la carpeta que selecciones.")
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showLargeAccessDialog = false }) {
+                    Text(lfText("Cancelar"))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLargeAccessDialog = false
+                        pendingLargeAccess = true
+                        try {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                    Uri.parse("package:" + context.packageName)
+                                )
+                            )
+                        } catch (_: Exception) {
+                            pendingLargeAccess = false
+                            runCatching {
+                                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                            }
+                        }
+                    }
+                ) { Text(lfText("Continuar")) }
+            }
+        )
     }
 
     if (showAudioSettings) {
@@ -3030,6 +3215,28 @@ private fun FileRow(
 }
 
 
+private fun isSupportedArchiveFile(file: File): Boolean =
+    file.extension.lowercase(Locale.ROOT) in setOf("wad", "pk3", "zip")
+
+@Suppress("DEPRECATION")
+private fun getLargeStorageRoots(context: Context): List<File> {
+    val roots = LinkedHashMap<String, File>()
+    val primary = Environment.getExternalStorageDirectory()
+    if (primary.isDirectory) {
+        val key = runCatching { primary.canonicalPath }.getOrDefault(primary.absolutePath)
+        roots[key] = primary
+    }
+    val storageManager = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+    storageManager?.storageVolumes?.forEach { volume ->
+        val directory = runCatching { volume.directory }.getOrNull()
+        if (directory != null && directory.isDirectory) {
+            val key = runCatching { directory.canonicalPath }.getOrDefault(directory.absolutePath)
+            roots.putIfAbsent(key, directory)
+        }
+    }
+    return roots.values.sortedBy { it.absolutePath.lowercase(Locale.ROOT) }
+}
+
 private fun readWadBytes(
     context: android.content.Context,
     wad: BrowserEntry,
@@ -3038,6 +3245,17 @@ private fun readWadBytes(
 ): ByteArray {
     require(offset >= 0 && length >= 0 && offset + length <= wad.size) {
         "El recurso está fuera de los límites del WAD."
+    }
+    wad.directFile?.let { direct ->
+        java.io.RandomAccessFile(direct, "r").use { input ->
+            require(offset <= input.length() && length.toLong() <= input.length() - offset) {
+                "El recurso está fuera de los límites del WAD."
+            }
+            val bytes = ByteArray(length)
+            input.seek(offset)
+            input.readFully(bytes)
+            return bytes
+        }
     }
     val input = context.contentResolver.openInputStream(wad.document.uri)
         ?: throw IllegalStateException("Android no pudo abrir el WAD.")
@@ -3126,7 +3344,7 @@ private fun fileGlyph(name: String): String {
     }
 }
 
-private fun formatSize(bytes: Long): String {
+internal fun formatSize(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     val kb = bytes / 1024.0
     if (kb < 1024) return String.format(Locale.getDefault(), "%.1f KB", kb)
