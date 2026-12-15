@@ -229,7 +229,7 @@
     <string name="large_file_mode_info" formatted="false">Browse the phone's storage volumes and open WAD, PK3 and ZIP archives directly from their original locations.</string>
     <string name="all_files_access_title" formatted="false">All-files access</string>
     <string name="all_files_access_message" formatted="false">Android needs you to allow LumpForge to manage all files to enable large-file mode. Normal mode will continue to use only the folder you select.</string>
-    <string name="continue" formatted="false">Continue</string>
+    <string name="continue_action" formatted="false">Continue</string>
     <string name="storage_locations" formatted="false">Storage locations</string>
     <string name="parent_folder" formatted="false">Up one level</string>
     <string name="no_archives_found" formatted="false">No WAD, PK3 or ZIP files were found in this folder.</string>
