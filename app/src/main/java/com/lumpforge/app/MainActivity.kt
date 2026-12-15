@@ -352,6 +352,10 @@ private fun LumpForgeApp(
     var selectedEntry by remember { mutableStateOf<BrowserEntry?>(null) }
     var openedWad by remember { mutableStateOf<BrowserEntry?>(null) }
     var wadArchive by remember { mutableStateOf<WadArchive?>(null) }
+    var wadArchiveIndex by remember { mutableStateOf<LumpArchiveIndex?>(null) }
+    var wadBackingFile by remember { mutableStateOf<File?>(null) }
+    var wadOwnedCacheFile by remember { mutableStateOf<File?>(null) }
+    var wadIndexError by remember { mutableStateOf<String?>(null) }
     var selectedLump by remember { mutableStateOf<WadLump?>(null) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var mapPreviewData by remember { mutableStateOf<WadMapPreviewData?>(null) }
@@ -1032,7 +1036,10 @@ private fun LumpForgeApp(
                         }
                         require(bytes.isNotEmpty()) { "The replacement file is empty." }
                         pendingZipReplacementBytes = bytes
-                        val hasDuplicates = zipArchive?.duplicates?.any { entry.index in it.entryIndices } == true
+                        val currentDuplicateIndex = if (openedWad != null) wadArchiveIndex else zipArchive
+                        val hasDuplicates = currentDuplicateIndex?.duplicates?.any {
+                            entry.index in it.entryIndices
+                        } == true
                         if (hasDuplicates) {
                             showZipDuplicateDialog = true
                         } else {
@@ -1053,7 +1060,7 @@ private fun LumpForgeApp(
     }
 
     val zipCopyDestination = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip")
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         val prepared = pendingZipSaveCopyFile
         pendingZipSaveCopyFile = null
@@ -1115,7 +1122,7 @@ private fun LumpForgeApp(
             try {
                 val prepared = prepareZipArchiveCopy()
                 pendingZipSaveCopyFile = prepared
-                val originalName = openedZip?.name ?: "archive.zip"
+                val originalName = openedWad?.name ?: openedZip?.name ?: "archive.zip"
                 val extension = originalName.substringAfterLast('.', "zip")
                 val base = originalName.substringBeforeLast('.', originalName)
                 zipCopyDestination.launch(base + "_edited." + extension)
@@ -1156,8 +1163,19 @@ private fun LumpForgeApp(
                         )
                     }
                     val refreshed = withContext(Dispatchers.IO) { LumpArchiveReader.read(directSource) }
-                    zipBackingFile = directSource
-                    zipArchive = refreshed
+                    if (openedWad != null) {
+                        val refreshedWad = withContext(Dispatchers.IO) {
+                            directSource.inputStream().use { WadReader.read(it, directSource.length()) }
+                        }
+                        wadBackingFile = directSource
+                        wadArchiveIndex = refreshed
+                        wadArchive = refreshedWad
+                        selectedLump = null
+                    } else {
+                        zipBackingFile = directSource
+                        zipArchive = refreshed
+                        selectedArchiveEntry = refreshed.entries.getOrNull(entry.index)
+                    }
                     backup?.name ?: ""
                 } else {
                     preparedSafCopy = prepareZipArchiveCopy()
@@ -1189,11 +1207,30 @@ private fun LumpForgeApp(
                             throw error
                         }
                     }
-                    val oldCache = zipOwnedCacheFile
-                    zipOwnedCacheFile = refreshedSafCopy
-                    zipBackingFile = refreshedSafCopy
-                    zipArchive = withContext(Dispatchers.IO) { LumpArchiveReader.read(refreshedSafCopy!!) }
-                    oldCache?.takeIf { it != refreshedSafCopy }?.delete()
+                    val refreshedIndex = withContext(Dispatchers.IO) {
+                        LumpArchiveReader.read(refreshedSafCopy!!)
+                    }
+                    if (openedWad != null) {
+                        val refreshedWad = withContext(Dispatchers.IO) {
+                            refreshedSafCopy!!.inputStream().use {
+                                WadReader.read(it, refreshedSafCopy!!.length())
+                            }
+                        }
+                        val oldCache = wadOwnedCacheFile
+                        wadOwnedCacheFile = refreshedSafCopy
+                        wadBackingFile = refreshedSafCopy
+                        wadArchiveIndex = refreshedIndex
+                        wadArchive = refreshedWad
+                        selectedLump = null
+                        oldCache?.takeIf { it != refreshedSafCopy }?.delete()
+                    } else {
+                        val oldCache = zipOwnedCacheFile
+                        zipOwnedCacheFile = refreshedSafCopy
+                        zipBackingFile = refreshedSafCopy
+                        zipArchive = refreshedIndex
+                        selectedArchiveEntry = refreshedIndex.entries.getOrNull(entry.index)
+                        oldCache?.takeIf { it != refreshedSafCopy }?.delete()
+                    }
                     backup.name ?: ""
                 }
 
@@ -1489,6 +1526,61 @@ private fun LumpForgeApp(
             loadError = error.localizedMessage ?: "No se pudo interpretar el WAD."
         } finally {
             isLoading = false
+        }
+    }
+
+    LaunchedEffect(openedWad?.document?.uri?.toString(), openedWad?.directFile?.absolutePath) {
+        val source = openedWad
+        if (source == null) {
+            wadOwnedCacheFile?.delete()
+            wadOwnedCacheFile = null
+            wadBackingFile = null
+            wadArchiveIndex = null
+            wadIndexError = null
+            return@LaunchedEffect
+        }
+
+        val previousCache = wadOwnedCacheFile
+        wadOwnedCacheFile = null
+        wadBackingFile = null
+        wadArchiveIndex = null
+        wadIndexError = null
+        previousCache?.delete()
+
+        var staged: File? = null
+        try {
+            val backing = withContext(Dispatchers.IO) {
+                source.directFile?.takeIf { it.isFile && it.canRead() } ?: run {
+                    val temp = File.createTempFile("lumpforge-wad-", ".wad", context.cacheDir)
+                    staged = temp
+                    val input = context.contentResolver.openInputStream(source.document.uri)
+                        ?: throw IllegalStateException("Android no pudo abrir el WAD.")
+                    input.use { sourceStream ->
+                        temp.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = sourceStream.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                total += count.toLong()
+                                require(total <= 64L * 1024L * 1024L) {
+                                    "El WAD supera el límite de 64 MB para exportar o reemplazar lumps en modo normal. Usa el modo archivos grandes."
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    temp
+                }
+            }
+            val index = withContext(Dispatchers.IO) { LumpArchiveReader.read(backing) }
+            wadBackingFile = backing
+            wadArchiveIndex = index
+            if (source.directFile == null) wadOwnedCacheFile = backing
+        } catch (error: Exception) {
+            staged?.delete()
+            wadIndexError = error.localizedMessage ?: "No se pudo preparar el WAD para editar sus recursos."
         }
     }
 
@@ -2088,6 +2180,33 @@ private fun LumpForgeApp(
                         } ?: "Android integrado",
                         onToggleMusicPlayback = toggleMusicPlayback,
                         onStopMusicPlayback = stopMusicPlayback,
+                        canExportArchiveEntry = selectedLump != null &&
+                            wadBackingFile != null &&
+                            selectedLump!!.size <= LumpArchiveReader.MAX_ZIP_ENTRY_BYTES,
+                        canReplaceArchiveEntry = selectedLump != null && wadBackingFile != null,
+                        archiveActionStatus = zipStatusMessage ?: wadIndexError,
+                        onExportArchiveEntry = { lump ->
+                            val source = wadBackingFile
+                            val entry = wadArchiveIndex?.entries?.getOrNull(lump.index)
+                            if (source != null && entry != null) {
+                                pendingZipExportEntry = entry
+                                pendingZipExportSource = source
+                                zipEntryExporter.launch(
+                                    LumpArchiveReader.safeDisplayName(entry.name.ifBlank { "LUMP" })
+                                )
+                            }
+                        },
+                        onReplaceArchiveEntry = { lump ->
+                            val source = wadBackingFile
+                            val entry = wadArchiveIndex?.entries?.getOrNull(lump.index)
+                            if (source != null && entry != null) {
+                                pendingZipReplaceEntry = entry
+                                pendingZipReplaceSource = source
+                                pendingZipOriginalFile = openedWad?.directFile
+                                pendingZipOriginalDocument = openedWad?.document
+                                zipReplacementPicker.launch(arrayOf("*/*"))
+                            }
+                        },
                         onExportMusic = {
                             musicMidiBytes?.let { bytes ->
                                 pendingMidiBytes = bytes
@@ -2626,6 +2745,11 @@ private fun LumpForgeApp(
 private fun WadContents(
     lumps: List<WadLump>,
     selectedLump: WadLump?,
+    canExportArchiveEntry: Boolean,
+    canReplaceArchiveEntry: Boolean,
+    archiveActionStatus: String?,
+    onExportArchiveEntry: (WadLump) -> Unit,
+    onReplaceArchiveEntry: (WadLump) -> Unit,
     previewBitmap: Bitmap?,
     mapPreviewData: WadMapPreviewData?,
     previewMessage: String,
@@ -2720,6 +2844,25 @@ private fun WadContents(
                     Text(lfText("Índice: ${lump.index} · ${lumpCategory(lumps, lump.index)}"))
                     Text(lfText("Offset: ${lump.offset} bytes"))
                     Text(lfText("Tamaño: ${formatSize(lump.size)}"))
+                    if (archiveActionStatus != null) {
+                        Text(
+                            lfText(archiveActionStatus),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            enabled = canExportArchiveEntry,
+                            onClick = { onExportArchiveEntry(lump) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(lfText("Exportar lump")) }
+                        OutlinedButton(
+                            enabled = canReplaceArchiveEntry,
+                            onClick = { onReplaceArchiveEntry(lump) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(lfText("Reemplazar lump")) }
+                    }
                     if (lumpCategory(lumps, lump.index) == "Sonido") {
                         OutlinedButton(
                             onClick = { onToggleSoundPlayback(lump) },
