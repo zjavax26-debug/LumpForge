@@ -1,0 +1,329 @@
+package com.lumpforge.app
+
+import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import java.util.Locale
+
+object AppLanguage {
+    private const val PREFS = "lumpforge_settings"
+    private const val KEY_LANGUAGE = "app_language"
+    const val SYSTEM = "system"
+    const val ENGLISH = "en"
+    const val SPANISH = "es"
+
+    fun selected(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_LANGUAGE, SYSTEM) ?: SYSTEM
+
+    fun set(context: Context, language: String) {
+        require(language in setOf(SYSTEM, ENGLISH, SPANISH))
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_LANGUAGE, language).apply()
+    }
+
+    fun wrap(base: Context): Context {
+        val language = selected(base)
+        if (language == SYSTEM) return base
+        val locale = Locale.forLanguageTag(language)
+        val config = Configuration(base.resources.configuration).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
+        }
+        return base.createConfigurationContext(config)
+    }
+
+    fun label(context: Context): String = when (selected(context)) {
+        SPANISH -> context.getString(R.string.language_spanish)
+        ENGLISH -> context.getString(R.string.language_english)
+        else -> context.getString(R.string.language_system)
+    }
+}
+
+object LumpForgeText {
+    private val resources = mapOf(
+        "Ajustes" to R.string.settings,
+        "Elegir carpeta" to R.string.choose_folder,
+        "Volver" to R.string.back,
+        "↑  Arriba" to R.string.go_up,
+        "Cambiar" to R.string.change,
+        "Error" to R.string.error,
+        "No se pudo cargar el directorio WAD." to R.string.wad_directory_load_error,
+        "Esta carpeta está vacía." to R.string.folder_empty,
+        "Archivo seleccionado" to R.string.selected_file,
+        "Toca el archivo para explorar sus recursos internos." to R.string.tap_file_to_explore,
+        "Ajustes de audio" to R.string.audio_settings,
+        "Reproductor MIDI predeterminado: Android integrado." to R.string.default_midi_player,
+        "Los motores externos se instalan como aplicaciones auxiliares. LumpForge no descarga ni ejecuta bibliotecas desde el almacenamiento." to R.string.external_engine_info,
+        "Motor MIDI seleccionado" to R.string.selected_engine,
+        "Android integrado" to R.string.android_builtin,
+        "Reproductor predeterminado; no necesita SoundFont." to R.string.default_player_no_sf,
+        "En uso" to R.string.in_use,
+        "Usar" to R.string.use,
+        "Motores externos compatibles" to R.string.external_engines,
+        "No hay motores externos compatibles instalados. Cuando estén disponibles, podrás instalarlos desde un APK descargado manualmente." to R.string.no_external_engines,
+        "requiere .sf2" to R.string.requires_sf2,
+        "no requiere .sf2" to R.string.no_sf2,
+        "habilitado" to R.string.enabled,
+        "deshabilitado" to R.string.disabled,
+        "exportado" to R.string.exported,
+        "no exportado" to R.string.not_exported,
+        "ninguno" to R.string.none,
+        "Seleccionado" to R.string.selected,
+        "Actualizar lista de complementos" to R.string.refresh_addons,
+        "Instala el APK y actualiza esta lista. LumpForge iniciará automáticamente el servicio del complemento al reproducir un MIDI." to R.string.install_addon,
+        "Ninguno seleccionado" to R.string.none_selected,
+        "Seleccionar SoundFont (.sf2)" to R.string.select_soundfont,
+        "Cambiar SoundFont" to R.string.change_soundfont,
+        "Los motores que requieren SoundFont utilizan el archivo .sf2 seleccionado. Otros motores pueden reproducir sin ese archivo." to R.string.soundfont_info,
+        "Cerrar" to R.string.close,
+        "Nombre" to R.string.name,
+        "Tamaño" to R.string.size,
+        "(sin nombre)" to R.string.unnamed,
+        "Recurso seleccionado" to R.string.selected_resource,
+        "Detener sonido" to R.string.stop_sound,
+        "Reproducir sonido" to R.string.play_sound,
+        "Pausar música" to R.string.pause_music,
+        "Reanudar música" to R.string.resume_music,
+        "Pausando música…" to R.string.pause_progress,
+        "Reanudando música…" to R.string.resume_progress,
+        "Reproducir música" to R.string.play_music,
+        "Detener música" to R.string.stop_music,
+        "Exportar pista MIDI" to R.string.export_midi,
+        "La reproducción predeterminada utiliza el banco de instrumentos del sistema Android. Los complementos externos y sus SoundFonts se configuran desde Ajustes." to R.string.midi_playback_info,
+        "Líneas del mapa y posiciones de objetos. La vista texturizada y las alturas se incorporarán en otra etapa." to R.string.map_info,
+        "Texturas disponibles" to R.string.textures_available,
+        "El mapa no contiene vértices conectados a líneas." to R.string.map_no_vertices,
+        "Restablecer" to R.string.reset,
+        "━ Geometría" to R.string.geometry,
+        "● Objetos" to R.string.objects,
+        "Toca elementos · Pellizca para zoom · Arrastra para mover" to R.string.map_gesture,
+        "Sin flags de línea activados." to R.string.no_line_flags,
+        "Sectores adyacentes" to R.string.adjacent_sectors,
+        "Inspeccionar sector" to R.string.inspect_sector,
+        "No se pudieron resolver los sectores adyacentes." to R.string.adjacent_error,
+        "Editar sector" to R.string.edit_sector,
+        "Los cambios se guardarán en una copia nueva del WAD. El archivo original no se modificará." to R.string.save_copy_warning,
+        "Altura del suelo" to R.string.floor_height,
+        "Altura del techo" to R.string.ceiling_height,
+        "máximo 8 caracteres" to R.string.max_chars,
+        "Iluminación" to R.string.lighting,
+        "Especial" to R.string.special,
+        "Tag" to R.string.tag,
+        "Creando y verificando la copia…" to R.string.creating_copy,
+        "Cancelar" to R.string.cancel,
+        "Guardar copia" to R.string.save_copy,
+        "Propiedades del sector" to R.string.sector_properties,
+        "Editar" to R.string.edit,
+        "Explora tus archivos" to R.string.explore_files,
+        "Elige una carpeta para comenzar a explorar WAD, PK3, ZIP y otros recursos de juegos." to R.string.choose_folder_intro,
+        "Seleccionar carpeta" to R.string.select_folder,
+        "LumpForge solo accederá a la carpeta que autorices." to R.string.folder_permission,
+        "Abrir" to R.string.open,
+        "Elegir textura" to R.string.texture_choose,
+        "Cambiar textura" to R.string.texture_change,
+        "No hay texturas para explorar" to R.string.no_textures,
+        "Ocultar objetos" to R.string.hide_objects,
+        "Mostrar objetos" to R.string.show_objects,
+        "Propiedades del objeto" to R.string.object_properties,
+        "Propiedades de la línea" to R.string.line_properties,
+        "Ninguno" to R.string.no_side,
+        "Idioma de la aplicación" to R.string.language_title,
+        "Idioma" to R.string.language_dialog,
+        "Seguir idioma del teléfono" to R.string.language_system,
+        "Español" to R.string.language_spanish,
+        "English" to R.string.language_english,
+        "Cambiar idioma" to R.string.language_change,
+        "Selecciona un recurso para intentar previsualizarlo." to R.string.select_resource,
+        "Reproducción musical finalizada." to R.string.music_finished,
+        "Reproducción detenida." to R.string.playback_stopped,
+        "Cargando efecto de sonido…" to R.string.loading_sound,
+        "El sonido está vacío o supera el límite de lectura." to R.string.sound_empty,
+        "Reproducción finalizada." to R.string.playback_finished,
+        "No se pudo reproducir este sonido." to R.string.sound_error,
+        "Selecciona un archivo SoundFont con extensión .sf2." to R.string.select_sf2,
+        "SoundFont seleccionado: %1$s." to R.string.sf_selected,
+        "No se pudo seleccionar el SoundFont." to R.string.sf_select_error,
+        "Preparando música…" to R.string.preparing_music,
+        "Música en pausa." to R.string.music_paused,
+        "No se pudo pausar la música." to R.string.pause_error,
+        "Reanudando música con el reproductor MIDI de Android." to R.string.resume_android,
+        "No se pudo reanudar la música." to R.string.resume_error,
+        "La pista musical todavía no está preparada." to R.string.track_not_ready,
+        "El motor seleccionado ya no está instalado. Se usará Android MIDI." to R.string.engine_missing,
+        "Preparando el reproductor MIDI de Android…" to R.string.prepare_android,
+        "Reproduciendo MIDI con Android." to R.string.playing_android,
+        "Android no pudo reproducir esta pista MIDI." to R.string.android_play_error,
+        "Archivo MIDI exportado correctamente." to R.string.midi_exported,
+        "No se pudo guardar el MIDI." to R.string.midi_save_error,
+        "El directorio WAD todavía no está cargado." to R.string.wad_not_loaded,
+        "No hay un mapa clásico seleccionado." to R.string.no_classic_map,
+        "Selecciona primero un marcador de mapa." to R.string.select_map_marker,
+        "El mapa seleccionado cambió. Vuelve a seleccionarlo antes de guardar." to R.string.map_changed,
+        "El mapa no contiene el recurso SECTORS." to R.string.sectors_missing,
+        "El recurso SECTORS no usa registros Doom clásicos de 26 bytes." to R.string.sectors_invalid,
+        "El sector seleccionado no existe en el recurso SECTORS." to R.string.sector_not_found,
+        "No se encontró la carpeta para guardar la copia." to R.string.output_folder_missing,
+        "No se pudo verificar la copia guardada." to R.string.copy_verify_failed,
+        "La verificación no encontró los valores nuevos en el sector guardado." to R.string.sector_values_verify_failed,
+        "No se pudo guardar la copia editada." to R.string.save_copy_error,
+        "No se pudo leer el contenido." to R.string.read_content_error,
+        "Android no pudo abrir este archivo." to R.string.open_file_error,
+        "No se pudo interpretar el WAD." to R.string.parse_wad_error,
+        "Leyendo definiciones de TEXTURES…" to R.string.read_textures,
+        "Leyendo PNAMES y definiciones de texturas…" to R.string.read_pnames,
+        "TEXTURES está vacío o supera el límite de lectura." to R.string.textures_empty,
+        "No se encontró PNAMES en el WAD abierto ni en los IWAD cargados." to R.string.pnames_missing,
+        "PNAMES está vacío o supera el límite de lectura." to R.string.pnames_empty,
+        "No se encontraron definiciones de texturas." to R.string.texture_defs_missing,
+        "No se pudieron leer las definiciones de texturas." to R.string.texture_defs_error,
+        "Efecto de sonido Doom DMX. Pulsa «Reproducir sonido» para escucharlo." to R.string.dmx_preview,
+        "Música" to R.string.music,
+        "La pista musical está vacía o supera el límite de lectura." to R.string.music_empty,
+        "La pista ya está en formato Standard MIDI." to R.string.midi_standard,
+        "El recurso no contiene una pista MUS ni Standard MIDI reconocible." to R.string.music_format_error,
+        "No se pudo interpretar la pista musical." to R.string.music_parse_error,
+        "Leyendo geometría del mapa…" to R.string.reading_map,
+        "No se pudo interpretar la geometría de este mapa." to R.string.map_parse_error,
+        "Este recurso contiene datos de script y no es una imagen." to R.string.script_not_image,
+        "El recurso está vacío o supera el límite de vista previa." to R.string.preview_too_large,
+        "El recurso existe, pero no se reconoce como PNG, imagen compatible ni Doom Patch." to R.string.preview_unknown,
+        "Vista previa de imagen Doom." to R.string.doom_preview,
+        "No se pudo generar la vista previa." to R.string.preview_error,
+        "No hay un sector seleccionado." to R.string.no_sector_selected,
+        "La altura del suelo debe ser un número entero." to R.string.floor_integer,
+        "La altura del techo debe ser un número entero." to R.string.ceiling_integer,
+        "La iluminación debe ser un número entero." to R.string.lighting_integer,
+        "El especial debe ser un número entero." to R.string.special_integer,
+        "El tag debe ser un número entero." to R.string.tag_integer,
+        "Revisa los valores introducidos." to R.string.check_values,
+        "El WAD original permanece intacto." to R.string.wad_original_intact,
+        "Gráfico / sprite" to R.string.category_graphic,
+        "Textura de piso" to R.string.category_floor,
+        "Parche gráfico" to R.string.category_patch,
+        "Textura PNG" to R.string.category_png,
+        "Mapa" to R.string.category_map,
+        "Datos de mapa" to R.string.category_map_data,
+        "Script" to R.string.category_script,
+        "Sonido" to R.string.category_sound,
+        "Marcador" to R.string.category_marker,
+        "Definición de textura" to R.string.category_texture,
+        "Recurso" to R.string.category_resource,
+        "Enemigo" to R.string.thing_enemy,
+        "Objeto / recogible" to R.string.thing_pickup,
+        "Arma" to R.string.thing_weapon,
+        "Decoración / otro" to R.string.thing_decoration,
+        "Todas las dificultades" to R.string.flag_all,
+        "Fácil (niveles 1–2)" to R.string.flag_easy,
+        "Media (nivel 3)" to R.string.flag_medium,
+        "Difícil (niveles 4–5)" to R.string.flag_hard,
+        "Emboscada (no despierta por sonido)" to R.string.flag_ambush,
+        "Solo multijugador" to R.string.flag_multiplayer,
+        "No aparece en combate a muerte (Boom)" to R.string.flag_deathmatch,
+        "No aparece en cooperativo (Boom)" to R.string.flag_coop,
+        "Amistoso (MBF)" to R.string.flag_friendly,
+        "Impasable: bloquea jugadores, monstruos y proyectiles" to R.string.flag_blocking,
+        "Bloquea monstruos" to R.string.flag_monsters,
+        "Dos lados" to R.string.flag_two_sided,
+        "Textura superior no anclada" to R.string.flag_upper,
+        "Textura inferior no anclada" to R.string.flag_lower,
+        "Secreto en el automapa" to R.string.flag_secret,
+        "Bloquea el sonido" to R.string.flag_sound,
+        "No mostrar en el automapa" to R.string.flag_hide_map,
+        "Siempre mostrar en el automapa" to R.string.flag_show_map,
+        "Normal" to R.string.sector_normal,
+        "Luz que parpadea aleatoriamente" to R.string.sector_flicker,
+        "Luz estroboscópica rápida (0,5 s)" to R.string.sector_strobe_fast,
+        "Luz estroboscópica lenta (1 s)" to R.string.sector_strobe_slow,
+        "Daño del 20 % y luz intermitente" to R.string.sector_damage_flicker,
+        "Suelo dañino (10 %)" to R.string.sector_damage_10,
+        "Suelo dañino (5 %)" to R.string.sector_damage_5,
+        "Puerta: se cierra a los 30 s" to R.string.sector_door_30,
+        "Salida al morir con el efecto activo" to R.string.sector_exit,
+        "Luz estroboscópica rápida sincronizada" to R.string.sector_strobe_sync_fast,
+        "Luz estroboscópica lenta sincronizada" to R.string.sector_strobe_sync_slow,
+        "Puerta: se abre a los 300 s" to R.string.sector_door_300,
+        "Suelo dañino (20 %)" to R.string.sector_damage_20,
+        "Luz con parpadeo aleatorio" to R.string.sector_flicker2,
+        "Bits no interpretados: " to R.string.unknown_bits
+    )
+
+    fun resolve(context: Context, source: String): String {
+        resources[source]?.let { return context.getString(it) }
+        return resolveDynamic(context, source)
+    }
+
+    private fun resolveDynamic(context: Context, source: String): String {
+        Regex("^(\\\\d+) elementos$").matchEntire(source)?.let { return "${it.groupValues[1]} items" }
+        fun starts(prefix: String, english: String): String? =
+            if (source.startsWith(prefix)) english + source.removePrefix(prefix) else null
+        starts("Índice: ", "Index: ")?.let { return it }
+        starts("Offset: ", "Offset: ")?.let { return it }
+        starts("Tamaño: ", "Size: ")?.let { return it }
+        starts("DoomEd: #", "DoomEd: #")?.let {
+            val category = source.substringAfter(" · ", "")
+            return if (category.isNotEmpty()) source.substringBefore(" · ") + " · " + resolve(context, category) else it
+        }
+        starts("Posición X: ", "X position: ")?.let { return it }
+        starts("Posición Y: ", "Y position: ")?.let { return it }
+        starts("Orientación: ", "Angle: ")?.let { return it }
+        starts("Vértice inicial: ", "Start vertex: ")?.let { return it }
+        starts("Vértice final: ", "End vertex: ")?.let { return it }
+        starts("Mapa: ", "Map: ")?.let { return it }
+        starts("Sector #", "Sector #")?.let { return it }
+        starts("Inspeccionar sector #", "Inspect sector #")?.let { return it }
+        starts("Sectores de ", "Sectors of ")?.let { return it }
+        starts("Suelo: ", "Floor: ")?.let { return it }
+        starts("Techo: ", "Ceiling: ")?.let { return it }
+        starts("Iluminación: ", "Light level: ")?.let { return it }
+        starts("Altura del suelo: ", "Floor height: ")?.let { return it }
+        starts("Altura del techo: ", "Ceiling height: ")?.let { return it }
+        starts("Textura del suelo: ", "Floor texture: ")?.let { return it }
+        starts("Textura del techo: ", "Ceiling texture: ")?.let { return it }
+        starts("Tag: ", "Tag: ")?.let { return it }
+        starts("Especial: ", "Special: ")?.let { return it }
+        starts("Lado frontal: ", "Front side: ")?.let { return it }
+        starts("Lado posterior: ", "Back side: ")?.let { return it }
+        starts("Flags: ", "Flags: ")?.let { return it }
+        starts("Reproductor MIDI: ", "MIDI player: ")?.let { return it }
+        starts("Vista previa 2D · ", "2D preview · ")?.let { return it }
+        starts("Vista previa de ", "Preview of ")?.let { return it }
+        starts("Textura elegida: ", "Selected texture: ")?.let { return it }
+        starts("Propiedades del sector #", "Sector properties #")?.let { return it }
+        starts("Editar sector #", "Edit sector #")?.let { return it }
+        if (source.startsWith("• ")) return "• " + resolve(context, source.removePrefix("• "))
+        if (" · " in source) {
+            val first = source.substringBefore(" · ")
+            resources[first]?.let { return context.getString(it) + source.removePrefix(first) }
+        }
+        if (source.startsWith("Reproduciendo MIDI con "))
+            return "Playing MIDI with " + source.removePrefix("Reproduciendo MIDI con ")
+        if (source.startsWith("Preparando ") && source.endsWith("…"))
+            return "Preparing " + source.removePrefix("Preparando ").removeSuffix("…") + "…"
+        if (source.startsWith("El complemento ") && source.endsWith(" informó un error."))
+            return "The add-on " + source.removePrefix("El complemento ").removeSuffix(" informó un error.") + " reported an error."
+        if (source.startsWith("No se pudo iniciar el complemento "))
+            return "Could not start the add-on " + source.removePrefix("No se pudo iniciar el complemento ")
+        if (source.startsWith("Android no pudo abrir "))
+            return "Android could not open " + source.removePrefix("Android no pudo abrir ")
+        if (source.startsWith("No se pudo enlazar con FluidSynth."))
+            return "Could not bind to FluidSynth. " + source.removePrefix("No se pudo enlazar con FluidSynth.")
+        if (source.startsWith("FluidSynth no confirmó el inicio"))
+            return source.replace("FluidSynth no confirmó el inicio", "FluidSynth did not confirm playback start")
+                .replace("Última etapa:", "Last stage:")
+        if (source.startsWith("Falló la etapa «"))
+            return source.replace("Falló la etapa «", "Stage failed: “").replace("»: ", "”: ")
+        return source
+    }
+}
+
+@Composable
+fun lfText(source: String): String {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val languageTag = configuration.locales[0].toLanguageTag()
+    return remember(source, languageTag) { LumpForgeText.resolve(context, source) }
+}

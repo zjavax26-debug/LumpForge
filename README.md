@@ -10,6 +10,7 @@ The interface takes inspiration from advanced file managers, but it is not inten
 - Supported native architecture: arm64-v8a
 - Language: Kotlin
 - UI: Jetpack Compose
+- Interface languages: English and Spanish. The app follows the device language by default; users can choose a language in Settings. Additional locales can be added with Android resource folders.
 - Build: Gradle / Android Gradle Plugin
 
 ## Distribution and project scope

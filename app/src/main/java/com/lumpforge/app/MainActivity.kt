@@ -91,6 +91,10 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -231,6 +235,7 @@ private fun LumpForgeApp() {
     }
     var audioEngineClient by remember { mutableStateOf<AudioEngineClient?>(null) }
     var showAudioSettings by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
     var midiPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var activeMidiFile by remember { mutableStateOf<File?>(null) }
     var musicPlaybackMonitor by remember { mutableStateOf<Job?>(null) }
@@ -1238,9 +1243,9 @@ private fun LumpForgeApp() {
             TopAppBar(
                 title = {
                     Column {
-                        Text("LumpForge", fontWeight = FontWeight.SemiBold)
+                        Text(lfText("LumpForge"), fontWeight = FontWeight.SemiBold)
                         Text(
-                            openedWad?.name ?: currentFolder?.name.orEmpty(),
+                            lfText(openedWad?.name ?: currentFolder?.name.orEmpty()),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1250,10 +1255,10 @@ private fun LumpForgeApp() {
                 },
                 actions = {
                     TextButton(onClick = { showAudioSettings = true }) {
-                        Text("Ajustes")
+                        Text(lfText("Ajustes"))
                     }
                     TextButton(onClick = { folderPicker.launch(null) }) {
-                        Text("Elegir carpeta")
+                        Text(lfText("Elegir carpeta"))
                     }
                 }
             )
@@ -1266,8 +1271,8 @@ private fun LumpForgeApp() {
         ) {
             if (loadedBaseWads.isNotEmpty()) {
                 Text(
-                    text = "IWAD base cargados (${loadedBaseWads.size}): " +
-                        loadedBaseWads.joinToString(", ") { it.file.name },
+                    text = lfText("IWAD base cargados (${loadedBaseWads.size}): " +
+                        loadedBaseWads.joinToString(", ") { it.file.name }),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1319,12 +1324,12 @@ private fun LumpForgeApp() {
                                     cap = StrokeCap.Round
                                 )
                             }
-                            Text("Volver")
+                            Text(lfText("Volver"))
                         }
                     }
                     Text(
-                        wadArchive?.let { "${it.format} · ${it.lumps.size} recursos" }
-                            ?: "Leyendo directorio WAD…",
+                        lfText(wadArchive?.let { "${it.format} · ${it.lumps.size} recursos" }
+                            ?: "Leyendo directorio WAD…"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1346,16 +1351,16 @@ private fun LumpForgeApp() {
                         },
                         enabled = currentFolder?.uri != rootFolder?.uri
                     ) {
-                        Text("↑  Arriba")
+                        Text(lfText("↑  Arriba"))
                     }
                     Text(
-                        "${entries.size} elementos",
+                        lfText("${entries.size} elementos"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = { folderPicker.launch(null) }) {
-                        Text("Cambiar")
+                        Text(lfText("Cambiar"))
                     }
                 }
                 HorizontalDivider()
@@ -1379,7 +1384,7 @@ private fun LumpForgeApp() {
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(loadError ?: "Error", color = MaterialTheme.colorScheme.error)
+                    Text(lfText(loadError ?: "Error"), color = MaterialTheme.colorScheme.error)
                 }
 
                 openedWad != null && wadArchive != null -> {
@@ -1425,7 +1430,7 @@ private fun LumpForgeApp() {
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("No se pudo cargar el directorio WAD.")
+                    Text(lfText("No se pudo cargar el directorio WAD."))
                 }
 
                 entries.isEmpty() -> Box(
@@ -1433,7 +1438,7 @@ private fun LumpForgeApp() {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "Esta carpeta está vacía.",
+                        lfText("Esta carpeta está vacía."),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1481,15 +1486,15 @@ private fun LumpForgeApp() {
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Archivo seleccionado", fontWeight = FontWeight.SemiBold)
-                        Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(lfText("Archivo seleccionado"), fontWeight = FontWeight.SemiBold)
+                        Text(lfText(entry.name), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${formatSize(entry.size)} · ${entry.mimeType ?: "Tipo desconocido"}",
+                            lfText("${formatSize(entry.size)} · ${entry.mimeType ?: "Tipo desconocido"}"),
                             style = MaterialTheme.typography.bodySmall
                         )
                         if (entry.name.substringAfterLast('.', "").equals("wad", true)) {
                             Text(
-                                "Toca el archivo para explorar sus recursos internos.",
+                                lfText("Toca el archivo para explorar sus recursos internos."),
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
@@ -1519,9 +1524,26 @@ private fun LumpForgeApp() {
                         .padding(24.dp)
                 ) {
                     Text(
-                        "Ajustes de audio",
+                        lfText("Ajustes de audio"),
                         style = MaterialTheme.typography.headlineSmall
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(lfText("Idioma de la aplicación"), fontWeight = FontWeight.SemiBold)
+                            Text(
+                                lfText(AppLanguage.label(context)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { showLanguageDialog = true }) {
+                            Text(lfText("Cambiar idioma"))
+                        }
+                    }
                     Spacer(Modifier.height(16.dp))
                     Column(
                         modifier = Modifier
@@ -1530,24 +1552,24 @@ private fun LumpForgeApp() {
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                     Text(
-                        "Reproductor MIDI predeterminado: Android integrado.",
+                        lfText("Reproductor MIDI predeterminado: Android integrado."),
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "Los motores externos se instalan como aplicaciones auxiliares. LumpForge no descarga ni ejecuta bibliotecas desde el almacenamiento.",
+                        lfText("Los motores externos se instalan como aplicaciones auxiliares. LumpForge no descarga ni ejecuta bibliotecas desde el almacenamiento."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("Motor MIDI seleccionado", fontWeight = FontWeight.SemiBold)
+                    Text(lfText("Motor MIDI seleccionado"), fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Android integrado")
+                            Text(lfText("Android integrado"))
                             Text(
-                                "Reproductor predeterminado; no necesita SoundFont.",
+                                lfText("Reproductor predeterminado; no necesita SoundFont."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1559,34 +1581,34 @@ private fun LumpForgeApp() {
                                 audioPreferences.edit().remove("selected_audio_engine_package").apply()
                             }
                         ) {
-                            Text(if (selectedAudioEnginePackage == null) "En uso" else "Usar")
+                            Text(lfText(if (selectedAudioEnginePackage == null) "En uso" else "Usar"))
                         }
                     }
-                    Text("Motores externos compatibles", fontWeight = FontWeight.SemiBold)
+                    Text(lfText("Motores externos compatibles"), fontWeight = FontWeight.SemiBold)
                     if (installedAudioEngines.isEmpty()) {
                         Text(
-                            "No hay motores externos compatibles instalados. Cuando estén disponibles, podrás instalarlos desde un APK descargado manualmente.",
+                            lfText("No hay motores externos compatibles instalados. Cuando estén disponibles, podrás instalarlos desde un APK descargado manualmente."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         installedAudioEngines.forEach { engine ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(engine.displayName, fontWeight = FontWeight.Medium)
+                                Text(lfText(engine.displayName), fontWeight = FontWeight.Medium)
                                 Text(
-                                    "${engine.engineId} · API ${engine.apiVersion} · " +
-                                        (if (engine.requiresSoundFont) "requiere .sf2" else "no requiere .sf2"),
+                                    lfText("${engine.engineId} · API ${engine.apiVersion} · " +
+                                        (if (engine.requiresSoundFont) "requiere .sf2" else "no requiere .sf2")),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 Text(
-                                    "${engine.packageName} · versión ${engine.versionName} (${engine.versionCode})",
+                                    lfText("${engine.packageName} · versión ${engine.versionName} (${engine.versionCode})"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    "Servicio: ${if (engine.serviceEnabled) "habilitado" else "deshabilitado"} · " +
+                                    lfText("Servicio: ${if (engine.serviceEnabled) "habilitado" else "deshabilitado"} · " +
                                         "${if (engine.serviceExported) "exportado" else "no exportado"} · " +
-                                        "permiso: ${engine.servicePermission ?: "ninguno"}",
+                                        "permiso: ${engine.servicePermission ?: "ninguno"}"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1600,9 +1622,9 @@ private fun LumpForgeApp() {
                                     }
                                 ) {
                                     Text(
-                                        if (selectedAudioEnginePackage == engine.packageName)
+                                        lfText(if (selectedAudioEnginePackage == engine.packageName)
                                             "Seleccionado"
-                                        else "Usar ${engine.displayName}"
+                                        else "Usar ${engine.displayName}")
                                     )
                                 }
                             }
@@ -1614,28 +1636,28 @@ private fun LumpForgeApp() {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Actualizar lista de complementos")
+                        Text(lfText("Actualizar lista de complementos"))
                     }
                     Text(
-                        "Instala el APK y actualiza esta lista. LumpForge iniciará automáticamente el servicio del complemento al reproducir un MIDI.",
+                        lfText("Instala el APK y actualiza esta lista. LumpForge iniciará automáticamente el servicio del complemento al reproducir un MIDI."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "SoundFont: ${soundFontDisplayName ?: "Ninguno seleccionado"}"
+                        lfText("SoundFont: ${soundFontDisplayName ?: "Ninguno seleccionado"}")
                     )
                     OutlinedButton(
                         onClick = { soundFontPicker.launch(arrayOf("*/*")) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            if (soundFontDisplayName == null)
+                            lfText(if (soundFontDisplayName == null)
                                 "Seleccionar SoundFont (.sf2)"
-                            else "Cambiar SoundFont"
+                            else "Cambiar SoundFont")
                         )
                     }
                     Text(
-                        "Los motores que requieren SoundFont utilizan el archivo .sf2 seleccionado. Otros motores pueden reproducir sin ese archivo.",
+                        lfText("Los motores que requieren SoundFont utilizan el archivo .sf2 seleccionado. Otros motores pueden reproducir sin ese archivo."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1647,12 +1669,49 @@ private fun LumpForgeApp() {
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(onClick = { showAudioSettings = false }) {
-                            Text("Cerrar")
+                            Text(lfText("Cerrar"))
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showLanguageDialog) {
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            title = { Text(lfText("Idioma de la aplicación")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        AppLanguage.set(context, AppLanguage.SYSTEM)
+                        showLanguageDialog = false
+                        (context as? android.app.Activity)?.recreate()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(lfText("Seguir idioma del teléfono"))
+                    }
+                    TextButton(onClick = {
+                        AppLanguage.set(context, AppLanguage.SPANISH)
+                        showLanguageDialog = false
+                        (context as? android.app.Activity)?.recreate()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(lfText("Español"))
+                    }
+                    TextButton(onClick = {
+                        AppLanguage.set(context, AppLanguage.ENGLISH)
+                        showLanguageDialog = false
+                        (context as? android.app.Activity)?.recreate()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(lfText("English"))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguageDialog = false }) {
+                    Text(lfText("Cerrar"))
+                }
+            }
+        )
     }
 }
 
@@ -1690,8 +1749,8 @@ private fun WadContents(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Nombre", fontWeight = FontWeight.SemiBold)
-            Text("Tamaño", fontWeight = FontWeight.SemiBold)
+            Text(lfText("Nombre"), fontWeight = FontWeight.SemiBold)
+            Text(lfText("Tamaño"), fontWeight = FontWeight.SemiBold)
         }
         HorizontalDivider()
         Row(modifier = Modifier.weight(1f)) {
@@ -1714,20 +1773,20 @@ private fun WadContents(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         val category = lumpCategory(lumps, lump.index)
-                        Text(lumpGlyph(category))
+                        Text(lfText(lumpGlyph(category)))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                lump.name.ifBlank { "(sin nombre)" },
+                                lfText(lump.name.ifBlank { "(sin nombre)" }),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "${category} · #${lump.index + 1}",
+                                lfText("${category} · #${lump.index + 1}"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Text(formatSize(lump.size))
+                        Text(lfText(formatSize(lump.size)))
                     }
                 }
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -1749,32 +1808,32 @@ private fun WadContents(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text("Recurso seleccionado", fontWeight = FontWeight.SemiBold)
-                    Text(lump.name.ifBlank { "(sin nombre)" })
-                    Text("Índice: ${lump.index} · ${lumpCategory(lumps, lump.index)}")
-                    Text("Offset: ${lump.offset} bytes")
-                    Text("Tamaño: ${formatSize(lump.size)}")
+                    Text(lfText("Recurso seleccionado"), fontWeight = FontWeight.SemiBold)
+                    Text(lfText(lump.name.ifBlank { "(sin nombre)" }))
+                    Text(lfText("Índice: ${lump.index} · ${lumpCategory(lumps, lump.index)}"))
+                    Text(lfText("Offset: ${lump.offset} bytes"))
+                    Text(lfText("Tamaño: ${formatSize(lump.size)}"))
                     if (lumpCategory(lumps, lump.index) == "Sonido") {
                         OutlinedButton(
                             onClick = { onToggleSoundPlayback(lump) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                if (playingSoundIndex == lump.index) "Detener sonido"
-                                else "Reproducir sonido"
+                                lfText(if (playingSoundIndex == lump.index) "Detener sonido"
+                                else "Reproducir sonido")
                             )
                         }
                     }
                     if (lumpCategory(lumps, lump.index) == "Música") {
                         musicDetails?.let { details ->
                             Text(
-                                details,
+                                lfText(details),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Text(
-                            "Reproductor MIDI: $audioEngineDisplayName",
+                            lfText("Reproductor MIDI: $audioEngineDisplayName"),
                             fontWeight = FontWeight.SemiBold
                         )
                         OutlinedButton(
@@ -1787,7 +1846,7 @@ private fun WadContents(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                when (musicPlaybackState) {
+                                lfText(when (musicPlaybackState) {
                                     "playing" -> "Pausar música"
                                     "paused" -> "Reanudar música"
                                     "loading" -> "Preparando MIDI…"
@@ -1795,7 +1854,7 @@ private fun WadContents(
                                     "pausing" -> "Pausando música…"
                                     "resuming" -> "Reanudando música…"
                                     else -> "Reproducir música"
-                                }
+                                })
                             )
                         }
                         OutlinedButton(
@@ -1808,17 +1867,17 @@ private fun WadContents(
                                 musicPlaybackState == "resuming",
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Detener música")
+                            Text(lfText("Detener música"))
                         }
                         OutlinedButton(
                             onClick = onExportMusic,
                             enabled = canExportMusic,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Exportar pista MIDI")
+                            Text(lfText("Exportar pista MIDI"))
                         }
                         Text(
-                            "La reproducción predeterminada utiliza el banco de instrumentos del sistema Android. Los complementos externos y sus SoundFonts se configuran desde Ajustes.",
+                            lfText("La reproducción predeterminada utiliza el banco de instrumentos del sistema Android. Los complementos externos y sus SoundFonts se configuran desde Ajustes."),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1829,7 +1888,7 @@ private fun WadContents(
                     ) {
                         if (selectedTexture != null) {
                             Text(
-                                "Textura elegida: ${selectedTexture.name} · ${selectedTexture.width} × ${selectedTexture.height}",
+                                lfText("Textura elegida: ${selectedTexture.name} · ${selectedTexture.width} × ${selectedTexture.height}"),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -1838,14 +1897,14 @@ private fun WadContents(
                             enabled = textures.isNotEmpty()
                         ) {
                             Text(
-                                if (textures.isEmpty()) "No hay texturas para explorar"
+                                lfText(if (textures.isEmpty()) "No hay texturas para explorar"
                                 else if (selectedTexture == null) "Elegir textura (${textures.size})"
-                                else "Cambiar textura (${textures.size})"
+                                else "Cambiar textura (${textures.size})")
                             )
                         }
                     }
                     Text(
-                        previewMessage,
+                        lfText(previewMessage),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1860,7 +1919,7 @@ private fun WadContents(
                     }
                     mapPreviewData?.let { mapData ->
                         Text(
-                            "Vista previa 2D · ${mapData.mapName}",
+                            lfText("Vista previa 2D · ${mapData.mapName}"),
                             fontWeight = FontWeight.SemiBold
                         )
                         MapPreviewCanvas(
@@ -1869,7 +1928,7 @@ private fun WadContents(
                             onSaveSector = onSaveSector
                         )
                         Text(
-                            "Líneas del mapa y posiciones de objetos. La vista texturizada y las alturas se incorporarán en otra etapa.",
+                            lfText("Líneas del mapa y posiciones de objetos. La vista texturizada y las alturas se incorporarán en otra etapa."),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1882,11 +1941,11 @@ private fun WadContents(
     if (showTexturePicker) {
         AlertDialog(
             onDismissRequest = { showTexturePicker = false },
-            title = { Text("Texturas disponibles") },
+            title = { Text(lfText("Texturas disponibles")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "${textures.size} definiciones encontradas en ${if (selectedTexture?.sourceLump == "TEXTURES") "TEXTURES" else "TEXTURE1/TEXTURE2"}.",
+                        lfText("${textures.size} definiciones encontradas en ${if (selectedTexture?.sourceLump == "TEXTURES") "TEXTURES" else "TEXTURE1/TEXTURE2"}."),
                         style = MaterialTheme.typography.bodySmall
                     )
                     LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
@@ -1903,13 +1962,13 @@ private fun WadContents(
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
-                                        texture.name,
+                                        lfText(texture.name),
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        "${texture.width} × ${texture.height} · ${texture.patches.size} parches · ${texture.sourceLump}",
+                                        lfText("${texture.width} × ${texture.height} · ${texture.patches.size} parches · ${texture.sourceLump}"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1921,7 +1980,7 @@ private fun WadContents(
             },
             confirmButton = {
                 TextButton(onClick = { showTexturePicker = false }) {
-                    Text("Cerrar")
+                    Text(lfText("Cerrar"))
                 }
             }
         )
@@ -1979,7 +2038,7 @@ private fun MapPreviewCanvas(
 
     if (usedVertices.isEmpty()) {
         Text(
-            "El mapa no contiene vértices conectados a líneas.",
+            lfText("El mapa no contiene vértices conectados a líneas."),
             color = MaterialTheme.colorScheme.error
         )
         return
@@ -1991,11 +2050,11 @@ private fun MapPreviewCanvas(
         verticalAlignment = Alignment.CenterVertically
     ) {
         TextButton(onClick = { showThings = !showThings }) {
-            Text(if (showThings) "Ocultar objetos" else "Mostrar objetos")
+            Text(lfText(if (showThings) "Ocultar objetos" else "Mostrar objetos"))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${(userZoom * 100).toInt()}%",
+                lfText("${(userZoom * 100).toInt()}%"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2015,7 +2074,7 @@ private fun MapPreviewCanvas(
                     selectedLineIndex != null || selectedThingIndex != null ||
                     selectedSectorIndex != null
             ) {
-                Text("Restablecer")
+                Text(lfText("Restablecer"))
             }
         }
     }
@@ -2025,7 +2084,7 @@ private fun MapPreviewCanvas(
             onClick = { showSectorPicker = true },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Explorar sectores (${data.sectors.size})")
+            Text(lfText("Explorar sectores (${data.sectors.size})"))
         }
     }
 
@@ -2220,19 +2279,19 @@ private fun MapPreviewCanvas(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "━ Geometría",
+            lfText("━ Geometría"),
             style = MaterialTheme.typography.labelSmall,
             color = lineColor
         )
         if (showThings) {
             Text(
-                "● Objetos",
+                lfText("● Objetos"),
                 style = MaterialTheme.typography.labelSmall,
                 color = thingColor
             )
         }
         Text(
-            "Toca elementos · Pellizca para zoom · Arrastra para mover",
+            lfText("Toca elementos · Pellizca para zoom · Arrastra para mover"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -2242,69 +2301,69 @@ private fun MapPreviewCanvas(
         AlertDialog(
             onDismissRequest = { showElementDetails = false },
             title = {
-                Text(if (selectedThing != null) "Propiedades del objeto" else "Propiedades de la línea")
+                Text(lfText(if (selectedThing != null) "Propiedades del objeto" else "Propiedades de la línea"))
             },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 460.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Text("Mapa: ${data.mapName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(lfText("Mapa: ${data.mapName}"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (selectedThing != null) {
                         val thingFlags = WadMapLabels.thingFlags(selectedThing.flags)
                         Text(
-                            WadMapLabels.thingName(selectedThing.type),
+                            lfText(WadMapLabels.thingName(selectedThing.type)),
                             fontWeight = FontWeight.SemiBold
                         )
-                        Text("DoomEd: #${selectedThing.type} · ${WadMapLabels.thingCategory(selectedThing.type)}")
-                        Text("Posición X: ${selectedThing.x}")
-                        Text("Posición Y: ${selectedThing.y}")
-                        Text("Orientación: ${selectedThing.angle}°")
+                        Text(lfText("DoomEd: #${selectedThing.type} · ${WadMapLabels.thingCategory(selectedThing.type)}"))
+                        Text(lfText("Posición X: ${selectedThing.x}"))
+                        Text(lfText("Posición Y: ${selectedThing.y}"))
+                        Text(lfText("Orientación: ${selectedThing.angle}°"))
                         HorizontalDivider()
-                        Text("Flags: ${selectedThing.flags} (0x${selectedThing.flags.toString(16).uppercase().padStart(4, '0')})", fontWeight = FontWeight.SemiBold)
+                        Text(lfText("Flags: ${selectedThing.flags} (0x${selectedThing.flags.toString(16).uppercase().padStart(4, '0')})"), fontWeight = FontWeight.SemiBold)
                         thingFlags.labels.forEach { label ->
-                            Text("• $label")
+                            Text(lfText("• $label"))
                         }
                         if (thingFlags.unknownMask != 0) {
                             Text(
-                                WadMapLabels.unknownFlags(thingFlags.unknownMask),
+                                lfText(WadMapLabels.unknownFlags(thingFlags.unknownMask)),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
                     } else if (selectedLine != null) {
                         val lineFlags = WadMapLabels.lineFlags(selectedLine.flags)
-                        Text("Vértice inicial: ${selectedLine.startVertex}")
-                        Text("Vértice final: ${selectedLine.endVertex}")
+                        Text(lfText("Vértice inicial: ${selectedLine.startVertex}"))
+                        Text(lfText("Vértice final: ${selectedLine.endVertex}"))
                         Text(
-                            "Flags: ${selectedLine.flags} (0x${selectedLine.flags.toString(16).uppercase().padStart(4, '0')})",
+                            lfText("Flags: ${selectedLine.flags} (0x${selectedLine.flags.toString(16).uppercase().padStart(4, '0')})"),
                             fontWeight = FontWeight.SemiBold
                         )
                         lineFlags.labels.forEach { label ->
-                            Text("• $label")
+                            Text(lfText("• $label"))
                         }
                         if (lineFlags.labels.isEmpty()) {
-                            Text("Sin flags de línea activados.")
+                            Text(lfText("Sin flags de línea activados."))
                         }
                         if (lineFlags.unknownMask != 0) {
                             Text(
-                                WadMapLabels.unknownFlags(lineFlags.unknownMask),
+                                lfText(WadMapLabels.unknownFlags(lineFlags.unknownMask)),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
-                        Text("Especial: ${selectedLine.special}")
-                        Text("Tag: ${selectedLine.tag}")
-                        Text("Lado frontal: ${if (selectedLine.rightSide == 0xffff) "Ninguno" else selectedLine.rightSide}")
-                        Text("Lado posterior: ${if (selectedLine.leftSide == 0xffff) "Ninguno" else selectedLine.leftSide}")
+                        Text(lfText("Especial: ${selectedLine.special}"))
+                        Text(lfText("Tag: ${selectedLine.tag}"))
+                        Text(lfText("Lado frontal: ${if (selectedLine.rightSide == 0xffff) "Ninguno" else selectedLine.rightSide}"))
+                        Text(lfText("Lado posterior: ${if (selectedLine.leftSide == 0xffff) "Ninguno" else selectedLine.leftSide}"))
                         if (selectedLineSectors.isNotEmpty()) {
                             HorizontalDivider()
-                            Text("Sectores adyacentes", fontWeight = FontWeight.SemiBold)
+                            Text(lfText("Sectores adyacentes"), fontWeight = FontWeight.SemiBold)
                             selectedLineSectors.forEach { (sectorIndex, sector) ->
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Sector #$sectorIndex", fontWeight = FontWeight.SemiBold)
-                                    Text("Suelo: ${sector.floorHeight} · ${sector.floorTexture}")
-                                    Text("Techo: ${sector.ceilingHeight} · ${sector.ceilingTexture}")
-                                    Text("Iluminación: ${sector.lightLevel}")
-                                    Text("Especial: ${WadMapLabels.sectorSpecialName(sector.special)} · Tag: ${sector.tag}")
+                                    Text(lfText("Sector #$sectorIndex"), fontWeight = FontWeight.SemiBold)
+                                    Text(lfText("Suelo: ${sector.floorHeight} · ${sector.floorTexture}"))
+                                    Text(lfText("Techo: ${sector.ceilingHeight} · ${sector.ceilingTexture}"))
+                                    Text(lfText("Iluminación: ${sector.lightLevel}"))
+                                    Text(lfText("Especial: ${WadMapLabels.sectorSpecialName(sector.special)} · Tag: ${sector.tag}"))
                                     TextButton(
                                         onClick = {
                                             selectedSectorIndex = sectorIndex
@@ -2312,19 +2371,19 @@ private fun MapPreviewCanvas(
                                             showSectorDetails = true
                                         }
                                     ) {
-                                        Text("Inspeccionar sector #$sectorIndex")
+                                        Text(lfText("Inspeccionar sector #$sectorIndex"))
                                     }
                                 }
                             }
                         } else {
-                            Text("No se pudieron resolver los sectores adyacentes.")
+                            Text(lfText("No se pudieron resolver los sectores adyacentes."))
                         }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showElementDetails = false }) {
-                    Text("Cerrar")
+                    Text(lfText("Cerrar"))
                 }
             }
         )
@@ -2333,7 +2392,7 @@ private fun MapPreviewCanvas(
     if (showSectorPicker) {
         AlertDialog(
             onDismissRequest = { showSectorPicker = false },
-            title = { Text("Sectores de ${data.mapName}") },
+            title = { Text(lfText("Sectores de ${data.mapName}")) },
             text = {
                 LazyColumn(
                     modifier = Modifier
@@ -2354,13 +2413,13 @@ private fun MapPreviewCanvas(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text("Sector #$sectorIndex", fontWeight = FontWeight.SemiBold)
+                                Text(lfText("Sector #$sectorIndex"), fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "Suelo ${sector.floorHeight} · Techo ${sector.ceilingHeight} · Luz ${sector.lightLevel}",
+                                    lfText("Suelo ${sector.floorHeight} · Techo ${sector.ceilingHeight} · Luz ${sector.lightLevel}"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    "${sector.floorTexture} / ${sector.ceilingTexture}",
+                                    lfText("${sector.floorTexture} / ${sector.ceilingTexture}"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -2370,7 +2429,7 @@ private fun MapPreviewCanvas(
             },
             confirmButton = {
                 TextButton(onClick = { showSectorPicker = false }) {
-                    Text("Cerrar")
+                    Text(lfText("Cerrar"))
                 }
             }
         )
@@ -2385,7 +2444,7 @@ private fun MapPreviewCanvas(
                     showSectorDetails = true
                 }
             },
-            title = { Text("Editar sector #$selectedSectorIndex") },
+            title = { Text(lfText("Editar sector #$selectedSectorIndex")) },
             text = {
                 Column(
                     modifier = Modifier
@@ -2394,14 +2453,14 @@ private fun MapPreviewCanvas(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        "Los cambios se guardarán en una copia nueva del WAD. El archivo original no se modificará.",
+                        lfText("Los cambios se guardarán en una copia nueva del WAD. El archivo original no se modificará."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = sectorEditFloorHeight,
                         onValueChange = { sectorEditFloorHeight = it; sectorEditError = null },
-                        label = { Text("Altura del suelo") },
+                        label = { Text(lfText("Altura del suelo")) },
                         singleLine = true,
                         enabled = !isSavingMap,
                         modifier = Modifier.fillMaxWidth()
@@ -2409,7 +2468,7 @@ private fun MapPreviewCanvas(
                     OutlinedTextField(
                         value = sectorEditCeilingHeight,
                         onValueChange = { sectorEditCeilingHeight = it; sectorEditError = null },
-                        label = { Text("Altura del techo") },
+                        label = { Text(lfText("Altura del techo")) },
                         singleLine = true,
                         enabled = !isSavingMap,
                         modifier = Modifier.fillMaxWidth()
@@ -2420,7 +2479,7 @@ private fun MapPreviewCanvas(
                             sectorEditFloorTexture = it.uppercase(Locale.ROOT)
                             sectorEditError = null
                         },
-                        label = { Text("Textura del suelo (máximo 8 caracteres)") },
+                        label = { Text(lfText("Textura del suelo (máximo 8 caracteres)")) },
                         singleLine = true,
                         enabled = !isSavingMap,
                         modifier = Modifier.fillMaxWidth()
@@ -2431,7 +2490,7 @@ private fun MapPreviewCanvas(
                             sectorEditCeilingTexture = it.uppercase(Locale.ROOT)
                             sectorEditError = null
                         },
-                        label = { Text("Textura del techo (máximo 8 caracteres)") },
+                        label = { Text(lfText("Textura del techo (máximo 8 caracteres)")) },
                         singleLine = true,
                         enabled = !isSavingMap,
                         modifier = Modifier.fillMaxWidth()
@@ -2439,7 +2498,7 @@ private fun MapPreviewCanvas(
                     OutlinedTextField(
                         value = sectorEditLightLevel,
                         onValueChange = { sectorEditLightLevel = it; sectorEditError = null },
-                        label = { Text("Iluminación (0–255)") },
+                        label = { Text(lfText("Iluminación (0–255)")) },
                         singleLine = true,
                         enabled = !isSavingMap,
                         modifier = Modifier.fillMaxWidth()
@@ -2447,7 +2506,7 @@ private fun MapPreviewCanvas(
                     OutlinedTextField(
                         value = sectorEditSpecial,
                         onValueChange = { sectorEditSpecial = it; sectorEditError = null },
-                        label = { Text("Especial (0–65535)") },
+                        label = { Text(lfText("Especial (0–65535)")) },
                         singleLine = true,
                         enabled = !isSavingMap,
                         modifier = Modifier.fillMaxWidth()
@@ -2455,14 +2514,14 @@ private fun MapPreviewCanvas(
                     OutlinedTextField(
                         value = sectorEditTag,
                         onValueChange = { sectorEditTag = it; sectorEditError = null },
-                        label = { Text("Tag (0–65535)") },
+                        label = { Text(lfText("Tag (0–65535)")) },
                         singleLine = true,
                         enabled = !isSavingMap,
                         modifier = Modifier.fillMaxWidth()
                     )
                     sectorEditError?.let { message ->
                         Text(
-                            message,
+                            lfText(message),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -2473,7 +2532,7 @@ private fun MapPreviewCanvas(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                            Text("Creando y verificando la copia…")
+                            Text(lfText("Creando y verificando la copia…"))
                         }
                     }
                 }
@@ -2487,7 +2546,7 @@ private fun MapPreviewCanvas(
                         },
                         enabled = !isSavingMap
                     ) {
-                        Text("Cancelar")
+                        Text(lfText("Cancelar"))
                     }
                     Button(
                         enabled = !isSavingMap,
@@ -2519,7 +2578,7 @@ private fun MapPreviewCanvas(
                             }
                         }
                     ) {
-                        Text("Guardar copia")
+                        Text(lfText("Guardar copia"))
                     }
                 }
             }
@@ -2529,17 +2588,17 @@ private fun MapPreviewCanvas(
     if (showSectorDetails && selectedSector != null) {
         AlertDialog(
             onDismissRequest = { showSectorDetails = false },
-            title = { Text("Propiedades del sector #$selectedSectorIndex") },
+            title = { Text(lfText("Propiedades del sector #$selectedSectorIndex")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("Mapa: ${data.mapName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Altura del suelo: ${selectedSector.floorHeight}")
-                    Text("Textura del suelo: ${selectedSector.floorTexture}")
-                    Text("Altura del techo: ${selectedSector.ceilingHeight}")
-                    Text("Textura del techo: ${selectedSector.ceilingTexture}")
-                    Text("Iluminación: ${selectedSector.lightLevel} / 255")
-                    Text("Especial: ${WadMapLabels.sectorSpecialName(selectedSector.special)} (${selectedSector.special})")
-                    Text("Tag: ${selectedSector.tag}")
+                    Text(lfText("Mapa: ${data.mapName}"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(lfText("Altura del suelo: ${selectedSector.floorHeight}"))
+                    Text(lfText("Textura del suelo: ${selectedSector.floorTexture}"))
+                    Text(lfText("Altura del techo: ${selectedSector.ceilingHeight}"))
+                    Text(lfText("Textura del techo: ${selectedSector.ceilingTexture}"))
+                    Text(lfText("Iluminación: ${selectedSector.lightLevel} / 255"))
+                    Text(lfText("Especial: ${WadMapLabels.sectorSpecialName(selectedSector.special)} (${selectedSector.special})"))
+                    Text(lfText("Tag: ${selectedSector.tag}"))
                 }
             },
             confirmButton = {
@@ -2559,10 +2618,10 @@ private fun MapPreviewCanvas(
                         },
                         enabled = !isSavingMap
                     ) {
-                        Text("Editar")
+                        Text(lfText("Editar"))
                     }
                     TextButton(onClick = { showSectorDetails = false }) {
-                        Text("Cerrar")
+                        Text(lfText("Cerrar"))
                     }
                 }
             }
@@ -2582,17 +2641,17 @@ private fun EmptyFolderState(onChooseFolder: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Explora tus archivos", style = MaterialTheme.typography.headlineSmall)
+            Text(lfText("Explora tus archivos"), style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Elige una carpeta para comenzar a explorar WAD, PK3, ZIP y otros recursos de juegos.",
+                lfText("Elige una carpeta para comenzar a explorar WAD, PK3, ZIP y otros recursos de juegos."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Button(onClick = onChooseFolder) {
-                Text("Seleccionar carpeta")
+                Text(lfText("Seleccionar carpeta"))
             }
             Text(
-                "LumpForge solo accederá a la carpeta que autorices.",
+                lfText("LumpForge solo accederá a la carpeta que autorices."),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2686,26 +2745,26 @@ private fun FileRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(if (entry.isDirectory) "📁" else fileGlyph(entry.name))
+            Text(lfText(if (entry.isDirectory) "📁" else fileGlyph(entry.name)))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    entry.name,
+                    lfText(entry.name),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    if (entry.isDirectory) "Carpeta" else formatSize(entry.size),
+                    lfText(if (entry.isDirectory) "Carpeta" else formatSize(entry.size)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (selected) {
-                Text("Seleccionado", style = MaterialTheme.typography.labelSmall)
+                Text(lfText("Seleccionado"), style = MaterialTheme.typography.labelSmall)
             } else if (entry.isDirectory) {
-                Text("›", style = MaterialTheme.typography.titleLarge)
+                Text(lfText("›"), style = MaterialTheme.typography.titleLarge)
             } else if (entry.name.substringAfterLast('.', "").equals("wad", true)) {
-                Text("Abrir", style = MaterialTheme.typography.labelSmall)
+                Text(lfText("Abrir"), style = MaterialTheme.typography.labelSmall)
             }
         }
     }

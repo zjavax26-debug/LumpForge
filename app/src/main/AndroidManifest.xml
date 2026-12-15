@@ -7,6 +7,7 @@
         </intent>
     </queries>
     <application
+        android:localeConfig="@xml/locales_config"
         android:allowBackup="true"
         android:label="LumpForge"
         android:supportsRtl="true"

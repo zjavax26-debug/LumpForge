@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings" formatted="false">Ajustes</string>
+    <string name="choose_folder" formatted="false">Elegir carpeta</string>
+    <string name="back" formatted="false">Volver</string>
+    <string name="go_up" formatted="false">↑  Arriba</string>
+    <string name="change" formatted="false">Cambiar</string>
+    <string name="error" formatted="false">Error</string>
+    <string name="wad_directory_load_error" formatted="false">No se pudo cargar el directorio WAD.</string>
+    <string name="folder_empty" formatted="false">Esta carpeta está vacía.</string>
+    <string name="selected_file" formatted="false">Archivo seleccionado</string>
+    <string name="tap_file_to_explore" formatted="false">Toca el archivo para explorar sus recursos internos.</string>
+    <string name="audio_settings" formatted="false">Ajustes de audio</string>
+    <string name="default_midi_player" formatted="false">Reproductor MIDI predeterminado: Android integrado.</string>
+    <string name="external_engine_info" formatted="false">Los motores externos se instalan como aplicaciones auxiliares. LumpForge no descarga ni ejecuta bibliotecas desde el almacenamiento.</string>
+    <string name="selected_engine" formatted="false">Motor MIDI seleccionado</string>
+    <string name="android_builtin" formatted="false">Android integrado</string>
+    <string name="default_player_no_sf" formatted="false">Reproductor predeterminado; no necesita SoundFont.</string>
+    <string name="in_use" formatted="false">En uso</string>
+    <string name="use" formatted="false">Usar</string>
+    <string name="external_engines" formatted="false">Motores externos compatibles</string>
+    <string name="no_external_engines" formatted="false">No hay motores externos compatibles instalados. Cuando estén disponibles, podrás instalarlos desde un APK descargado manualmente.</string>
+    <string name="requires_sf2" formatted="false">requiere .sf2</string>
+    <string name="no_sf2" formatted="false">no requiere .sf2</string>
+    <string name="enabled" formatted="false">habilitado</string>
+    <string name="disabled" formatted="false">deshabilitado</string>
+    <string name="exported" formatted="false">exportado</string>
+    <string name="not_exported" formatted="false">no exportado</string>
+    <string name="none" formatted="false">ninguno</string>
+    <string name="selected" formatted="false">Seleccionado</string>
+    <string name="refresh_addons" formatted="false">Actualizar lista de complementos</string>
+    <string name="install_addon" formatted="false">Instala el APK y actualiza esta lista. LumpForge iniciará automáticamente el servicio del complemento al reproducir un MIDI.</string>
+    <string name="none_selected" formatted="false">Ninguno seleccionado</string>
+    <string name="select_soundfont" formatted="false">Seleccionar SoundFont (.sf2)</string>
+    <string name="change_soundfont" formatted="false">Cambiar SoundFont</string>
+    <string name="soundfont_info" formatted="false">Los motores que requieren SoundFont utilizan el archivo .sf2 seleccionado. Otros motores pueden reproducir sin ese archivo.</string>
+    <string name="close" formatted="false">Cerrar</string>
+    <string name="name" formatted="false">Nombre</string>
+    <string name="size" formatted="false">Tamaño</string>
+    <string name="unnamed" formatted="false">(sin nombre)</string>
+    <string name="selected_resource" formatted="false">Recurso seleccionado</string>
+    <string name="stop_sound" formatted="false">Detener sonido</string>
+    <string name="play_sound" formatted="false">Reproducir sonido</string>
+    <string name="pause_music" formatted="false">Pausar música</string>
+    <string name="resume_music" formatted="false">Reanudar música</string>
+    <string name="pause_progress" formatted="false">Pausando música…</string>
+    <string name="resume_progress" formatted="false">Reanudando música…</string>
+    <string name="play_music" formatted="false">Reproducir música</string>
+    <string name="stop_music" formatted="false">Detener música</string>
+    <string name="export_midi" formatted="false">Exportar pista MIDI</string>
+    <string name="midi_playback_info" formatted="false">La reproducción predeterminada utiliza el banco de instrumentos del sistema Android. Los complementos externos y sus SoundFonts se configuran desde Ajustes.</string>
+    <string name="map_info" formatted="false">Líneas del mapa y posiciones de objetos. La vista texturizada y las alturas se incorporarán en otra etapa.</string>
+    <string name="textures_available" formatted="false">Texturas disponibles</string>
+    <string name="map_no_vertices" formatted="false">El mapa no contiene vértices conectados a líneas.</string>
+    <string name="reset" formatted="false">Restablecer</string>
+    <string name="geometry" formatted="false">━ Geometría</string>
+    <string name="objects" formatted="false">● Objetos</string>
+    <string name="map_gesture" formatted="false">Toca elementos · Pellizca para zoom · Arrastra para mover</string>
+    <string name="no_line_flags" formatted="false">Sin flags de línea activados.</string>
+    <string name="adjacent_sectors" formatted="false">Sectores adyacentes</string>
+    <string name="inspect_sector" formatted="false">Inspeccionar sector</string>
+    <string name="adjacent_error" formatted="false">No se pudieron resolver los sectores adyacentes.</string>
+    <string name="edit_sector" formatted="false">Editar sector</string>
+    <string name="save_copy_warning" formatted="false">Los cambios se guardarán en una copia nueva del WAD. El archivo original no se modificará.</string>
+    <string name="floor_height" formatted="false">Altura del suelo</string>
+    <string name="ceiling_height" formatted="false">Altura del techo</string>
+    <string name="max_chars" formatted="false">máximo 8 caracteres</string>
+    <string name="lighting" formatted="false">Iluminación</string>
+    <string name="special" formatted="false">Especial</string>
+    <string name="tag" formatted="false">Tag</string>
+    <string name="creating_copy" formatted="false">Creando y verificando la copia…</string>
+    <string name="cancel" formatted="false">Cancelar</string>
+    <string name="save_copy" formatted="false">Guardar copia</string>
+    <string name="sector_properties" formatted="false">Propiedades del sector</string>
+    <string name="edit" formatted="false">Editar</string>
+    <string name="explore_files" formatted="false">Explora tus archivos</string>
+    <string name="choose_folder_intro" formatted="false">Elige una carpeta para comenzar a explorar WAD, PK3, ZIP y otros recursos de juegos.</string>
+    <string name="select_folder" formatted="false">Seleccionar carpeta</string>
+    <string name="folder_permission" formatted="false">LumpForge solo accederá a la carpeta que autorices.</string>
+    <string name="open" formatted="false">Abrir</string>
+    <string name="texture_choose" formatted="false">Elegir textura</string>
+    <string name="texture_change" formatted="false">Cambiar textura</string>
+    <string name="no_textures" formatted="false">No hay texturas para explorar</string>
+    <string name="hide_objects" formatted="false">Ocultar objetos</string>
+    <string name="show_objects" formatted="false">Mostrar objetos</string>
+    <string name="object_properties" formatted="false">Propiedades del objeto</string>
+    <string name="line_properties" formatted="false">Propiedades de la línea</string>
+    <string name="no_side" formatted="false">Ninguno</string>
+    <string name="language_title" formatted="false">Idioma de la aplicación</string>
+    <string name="language_dialog" formatted="false">Idioma</string>
+    <string name="language_system" formatted="false">Seguir idioma del teléfono</string>
+    <string name="language_spanish" formatted="false">Español</string>
+    <string name="language_english" formatted="false">English</string>
+    <string name="language_change" formatted="false">Cambiar idioma</string>
+    <string name="select_resource" formatted="false">Selecciona un recurso para intentar previsualizarlo.</string>
+    <string name="music_finished" formatted="false">Reproducción musical finalizada.</string>
+    <string name="playback_stopped" formatted="false">Reproducción detenida.</string>
+    <string name="loading_sound" formatted="false">Cargando efecto de sonido…</string>
+    <string name="sound_empty" formatted="false">El sonido está vacío o supera el límite de lectura.</string>
+    <string name="playback_finished" formatted="false">Reproducción finalizada.</string>
+    <string name="sound_error" formatted="false">No se pudo reproducir este sonido.</string>
+    <string name="select_sf2" formatted="false">Selecciona un archivo SoundFont con extensión .sf2.</string>
+    <string name="sf_selected" formatted="false">SoundFont seleccionado: %1$s.</string>
+    <string name="sf_select_error" formatted="false">No se pudo seleccionar el SoundFont.</string>
+    <string name="preparing_music" formatted="false">Preparando música…</string>
+    <string name="music_paused" formatted="false">Música en pausa.</string>
+    <string name="pause_error" formatted="false">No se pudo pausar la música.</string>
+    <string name="resume_android" formatted="false">Reanudando música con el reproductor MIDI de Android.</string>
+    <string name="resume_error" formatted="false">No se pudo reanudar la música.</string>
+    <string name="track_not_ready" formatted="false">La pista musical todavía no está preparada.</string>
+    <string name="engine_missing" formatted="false">El motor seleccionado ya no está instalado. Se usará Android MIDI.</string>
+    <string name="prepare_android" formatted="false">Preparando el reproductor MIDI de Android…</string>
+    <string name="playing_android" formatted="false">Reproduciendo MIDI con Android.</string>
+    <string name="android_play_error" formatted="false">Android no pudo reproducir esta pista MIDI.</string>
+    <string name="midi_exported" formatted="false">Archivo MIDI exportado correctamente.</string>
+    <string name="midi_save_error" formatted="false">No se pudo guardar el MIDI.</string>
+    <string name="wad_not_loaded" formatted="false">El directorio WAD todavía no está cargado.</string>
+    <string name="no_classic_map" formatted="false">No hay un mapa clásico seleccionado.</string>
+    <string name="select_map_marker" formatted="false">Selecciona primero un marcador de mapa.</string>
+    <string name="map_changed" formatted="false">El mapa seleccionado cambió. Vuelve a seleccionarlo antes de guardar.</string>
+    <string name="sectors_missing" formatted="false">El mapa no contiene el recurso SECTORS.</string>
+    <string name="sectors_invalid" formatted="false">El recurso SECTORS no usa registros Doom clásicos de 26 bytes.</string>
+    <string name="sector_not_found" formatted="false">El sector seleccionado no existe en el recurso SECTORS.</string>
+    <string name="output_folder_missing" formatted="false">No se encontró la carpeta para guardar la copia.</string>
+    <string name="copy_verify_failed" formatted="false">No se pudo verificar la copia guardada.</string>
+    <string name="sector_values_verify_failed" formatted="false">La verificación no encontró los valores nuevos en el sector guardado.</string>
+    <string name="save_copy_error" formatted="false">No se pudo guardar la copia editada.</string>
+    <string name="read_content_error" formatted="false">No se pudo leer el contenido.</string>
+    <string name="open_file_error" formatted="false">Android no pudo abrir este archivo.</string>
+    <string name="parse_wad_error" formatted="false">No se pudo interpretar el WAD.</string>
+    <string name="read_textures" formatted="false">Leyendo definiciones de TEXTURES…</string>
+    <string name="read_pnames" formatted="false">Leyendo PNAMES y definiciones de texturas…</string>
+    <string name="textures_empty" formatted="false">TEXTURES está vacío o supera el límite de lectura.</string>
+    <string name="pnames_missing" formatted="false">No se encontró PNAMES en el WAD abierto ni en los IWAD cargados.</string>
+    <string name="pnames_empty" formatted="false">PNAMES está vacío o supera el límite de lectura.</string>
+    <string name="texture_defs_missing" formatted="false">No se encontraron definiciones de texturas.</string>
+    <string name="texture_defs_error" formatted="false">No se pudieron leer las definiciones de texturas.</string>
+    <string name="dmx_preview" formatted="false">Efecto de sonido Doom DMX. Pulsa «Reproducir sonido» para escucharlo.</string>
+    <string name="music" formatted="false">Música</string>
+    <string name="music_empty" formatted="false">La pista musical está vacía o supera el límite de lectura.</string>
+    <string name="midi_standard" formatted="false">La pista ya está en formato Standard MIDI.</string>
+    <string name="music_format_error" formatted="false">El recurso no contiene una pista MUS ni Standard MIDI reconocible.</string>
+    <string name="music_parse_error" formatted="false">No se pudo interpretar la pista musical.</string>
+    <string name="reading_map" formatted="false">Leyendo geometría del mapa…</string>
+    <string name="map_parse_error" formatted="false">No se pudo interpretar la geometría de este mapa.</string>
+    <string name="script_not_image" formatted="false">Este recurso contiene datos de script y no es una imagen.</string>
+    <string name="preview_too_large" formatted="false">El recurso está vacío o supera el límite de vista previa.</string>
+    <string name="preview_unknown" formatted="false">El recurso existe, pero no se reconoce como PNG, imagen compatible ni Doom Patch.</string>
+    <string name="doom_preview" formatted="false">Vista previa de imagen Doom.</string>
+    <string name="preview_error" formatted="false">No se pudo generar la vista previa.</string>
+    <string name="no_sector_selected" formatted="false">No hay un sector seleccionado.</string>
+    <string name="floor_integer" formatted="false">La altura del suelo debe ser un número entero.</string>
+    <string name="ceiling_integer" formatted="false">La altura del techo debe ser un número entero.</string>
+    <string name="lighting_integer" formatted="false">La iluminación debe ser un número entero.</string>
+    <string name="special_integer" formatted="false">El especial debe ser un número entero.</string>
+    <string name="tag_integer" formatted="false">El tag debe ser un número entero.</string>
+    <string name="check_values" formatted="false">Revisa los valores introducidos.</string>
+    <string name="wad_original_intact" formatted="false">El WAD original permanece intacto.</string>
+    <string name="category_graphic" formatted="false">Gráfico / sprite</string>
+    <string name="category_floor" formatted="false">Textura de piso</string>
+    <string name="category_patch" formatted="false">Parche gráfico</string>
+    <string name="category_png" formatted="false">Textura PNG</string>
+    <string name="category_map" formatted="false">Mapa</string>
+    <string name="category_map_data" formatted="false">Datos de mapa</string>
+    <string name="category_script" formatted="false">Script</string>
+    <string name="category_sound" formatted="false">Sonido</string>
+    <string name="category_marker" formatted="false">Marcador</string>
+    <string name="category_texture" formatted="false">Definición de textura</string>
+    <string name="category_resource" formatted="false">Recurso</string>
+    <string name="thing_enemy" formatted="false">Enemigo</string>
+    <string name="thing_pickup" formatted="false">Objeto / recogible</string>
+    <string name="thing_weapon" formatted="false">Arma</string>
+    <string name="thing_decoration" formatted="false">Decoración / otro</string>
+    <string name="flag_all" formatted="false">Todas las dificultades</string>
+    <string name="flag_easy" formatted="false">Fácil (niveles 1–2)</string>
+    <string name="flag_medium" formatted="false">Media (nivel 3)</string>
+    <string name="flag_hard" formatted="false">Difícil (niveles 4–5)</string>
+    <string name="flag_ambush" formatted="false">Emboscada (no despierta por sonido)</string>
+    <string name="flag_multiplayer" formatted="false">Solo multijugador</string>
+    <string name="flag_deathmatch" formatted="false">No aparece en combate a muerte (Boom)</string>
+    <string name="flag_coop" formatted="false">No aparece en cooperativo (Boom)</string>
+    <string name="flag_friendly" formatted="false">Amistoso (MBF)</string>
+    <string name="flag_blocking" formatted="false">Impasable: bloquea jugadores, monstruos y proyectiles</string>
+    <string name="flag_monsters" formatted="false">Bloquea monstruos</string>
+    <string name="flag_two_sided" formatted="false">Dos lados</string>
+    <string name="flag_upper" formatted="false">Textura superior no anclada</string>
+    <string name="flag_lower" formatted="false">Textura inferior no anclada</string>
+    <string name="flag_secret" formatted="false">Secreto en el automapa</string>
+    <string name="flag_sound" formatted="false">Bloquea el sonido</string>
+    <string name="flag_hide_map" formatted="false">No mostrar en el automapa</string>
+    <string name="flag_show_map" formatted="false">Siempre mostrar en el automapa</string>
+    <string name="sector_normal" formatted="false">Normal</string>
+    <string name="sector_flicker" formatted="false">Luz que parpadea aleatoriamente</string>
+    <string name="sector_strobe_fast" formatted="false">Luz estroboscópica rápida (0,5 s)</string>
+    <string name="sector_strobe_slow" formatted="false">Luz estroboscópica lenta (1 s)</string>
+    <string name="sector_damage_flicker" formatted="false">Daño del 20 % y luz intermitente</string>
+    <string name="sector_damage_10" formatted="false">Suelo dañino (10 %)</string>
+    <string name="sector_damage_5" formatted="false">Suelo dañino (5 %)</string>
+    <string name="sector_door_30" formatted="false">Puerta: se cierra a los 30 s</string>
+    <string name="sector_exit" formatted="false">Salida al morir con el efecto activo</string>
+    <string name="sector_strobe_sync_fast" formatted="false">Luz estroboscópica rápida sincronizada</string>
+    <string name="sector_strobe_sync_slow" formatted="false">Luz estroboscópica lenta sincronizada</string>
+    <string name="sector_door_300" formatted="false">Puerta: se abre a los 300 s</string>
+    <string name="sector_damage_20" formatted="false">Suelo dañino (20 %)</string>
+    <string name="sector_flicker2" formatted="false">Luz con parpadeo aleatorio</string>
+    <string name="unknown_bits" formatted="false">Bits no interpretados: </string>
+</resources>
