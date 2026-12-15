@@ -206,5 +206,6 @@ internal fun WorkspaceTabStrip(
                 }
             }
         }
+        }
     }
 }
