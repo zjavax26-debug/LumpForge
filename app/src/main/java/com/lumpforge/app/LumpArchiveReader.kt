@@ -149,7 +149,7 @@ internal object LumpArchiveReader {
                         "The selected WAD lump points outside the archive."
                     }
                     input.seek(entry.offset)
-                    copyBounded(input, out, entry.size)
+                    copyFileRange(input, out, entry.offset, entry.size)
                 }
             } else {
                 ZipInputStream(FileInputStream(file)).use { input ->
@@ -343,6 +343,27 @@ internal object LumpArchiveReader {
                 .map { group -> LumpArchiveDuplicate(group.key, entries[group.value.first()].name, group.value.toList()) },
             expandedSize = expandedTotal
         )
+    }
+
+    private fun copyFileRange(
+        input: RandomAccessFile,
+        output: java.io.OutputStream,
+        offset: Long,
+        length: Long
+    ) {
+        require(offset >= 0L && offset <= input.length() && length <= input.length() - offset) {
+            "The selected WAD lump points outside the archive."
+        }
+        input.seek(offset)
+        val buffer = ByteArray(64 * 1024)
+        var remaining = length
+        while (remaining > 0L) {
+            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            if (count < 0) throw java.io.EOFException("Unexpected end of WAD lump data.")
+            if (count == 0) continue
+            output.write(buffer, 0, count)
+            remaining -= count.toLong()
+        }
     }
 
     private fun copyBounded(input: java.io.InputStream, output: java.io.OutputStream, maxBytes: Long) {
