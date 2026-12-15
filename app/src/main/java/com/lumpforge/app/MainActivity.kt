@@ -291,6 +291,18 @@ private fun LumpForgeApp(
     var isLoadingZip by remember { mutableStateOf(false) }
     var zipFolderPrefix by remember { mutableStateOf("") }
     var selectedArchiveEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
+    var pendingZipExportEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
+    var pendingZipExportSource by remember { mutableStateOf<File?>(null) }
+    var pendingZipReplaceEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
+    var pendingZipReplaceSource by remember { mutableStateOf<File?>(null) }
+    var pendingZipOriginalFile by remember { mutableStateOf<File?>(null) }
+    var pendingZipReplacementBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingZipSaveCopyFile by remember { mutableStateOf<File?>(null) }
+    var zipStatusMessage by remember { mutableStateOf<String?>(null) }
+    var showZipDuplicateDialog by remember { mutableStateOf(false) }
+    var showZipSaveDialog by remember { mutableStateOf(false) }
+    var showZipOverwriteDialog by remember { mutableStateOf(false) }
+    var preserveZipDuplicates by remember { mutableStateOf(true) }
     var soundFontUriString by remember {
         mutableStateOf(audioPreferences.getString("soundfont_uri", null))
     }
@@ -523,6 +535,7 @@ private fun LumpForgeApp(
 
         isLoadingZip = true
         zipLoadError = null
+        zipStatusMessage = null
         zipArchive = null
         selectedArchiveEntry = null
         zipFolderPrefix = ""
@@ -931,6 +944,205 @@ private fun LumpForgeApp(
         pendingMidiBytes = null
     }
 
+
+    val zipEntryExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val source = pendingZipExportSource
+        val entry = pendingZipExportEntry
+        pendingZipExportSource = null
+        pendingZipExportEntry = null
+        if (uri != null && source != null && entry != null) {
+            coroutineScope.launch {
+                var temp: File? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        temp = File.createTempFile("lumpforge-entry-", ".tmp", context.cacheDir)
+                        LumpArchiveReader.copyEntryToFile(source, entry, requireNotNull(temp))
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Android could not create the exported file.")
+                        output.use { sink ->
+                            requireNotNull(temp).inputStream().buffered().use { it.copyTo(sink) }
+                        }
+                    }
+                    zipStatusMessage = "Entrada exportada."
+                } catch (error: Exception) {
+                    zipLoadError = error.localizedMessage ?: "Could not export the selected entry."
+                } finally {
+                    temp?.delete()
+                }
+            }
+        }
+    }
+
+    val zipReplacementPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) {
+            pendingZipReplaceEntry = null
+            pendingZipReplaceSource = null
+            pendingZipOriginalFile = null
+        } else {
+            val entry = pendingZipReplaceEntry
+            val source = pendingZipReplaceSource
+            if (entry != null && source != null) {
+                coroutineScope.launch {
+                    try {
+                        val bytes = withContext(Dispatchers.IO) {
+                            val input = context.contentResolver.openInputStream(uri)
+                                ?: throw IllegalStateException("Android could not open the replacement file.")
+                            input.use { stream ->
+                                val output = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(64 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    val count = stream.read(buffer)
+                                    if (count < 0) break
+                                    if (count == 0) continue
+                                    total += count.toLong()
+                                    require(total <= LumpArchiveReader.MAX_SELECTED_ENTRY_BYTES) {
+                                        "Replacement files are limited to 64 MB."
+                                    }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.toByteArray()
+                            }
+                        }
+                        require(bytes.isNotEmpty()) { "The replacement file is empty." }
+                        pendingZipReplacementBytes = bytes
+                        val hasDuplicates = zipArchive?.duplicates?.any { entry.index in it.entryIndices } == true
+                        if (hasDuplicates) {
+                            showZipDuplicateDialog = true
+                        } else {
+                            preserveZipDuplicates = true
+                            showZipSaveDialog = true
+                        }
+                    } catch (error: Exception) {
+                        pendingZipReplaceEntry = null
+                        pendingZipReplaceSource = null
+                        pendingZipOriginalFile = null
+                        pendingZipReplacementBytes = null
+                        zipLoadError = error.localizedMessage ?: "Could not read the replacement file."
+                    }
+                }
+            }
+        }
+    }
+
+    val zipCopyDestination = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        val prepared = pendingZipSaveCopyFile
+        pendingZipSaveCopyFile = null
+        pendingZipReplaceEntry = null
+        pendingZipReplaceSource = null
+        pendingZipOriginalFile = null
+        pendingZipReplacementBytes = null
+        if (uri != null && prepared != null) {
+            coroutineScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Android could not create the archive copy.")
+                        output.use { sink -> prepared.inputStream().buffered().use { it.copyTo(sink) } }
+                    }
+                    zipStatusMessage = "Copia de archivo guardada."
+                } catch (error: Exception) {
+                    zipLoadError = error.localizedMessage ?: "Could not save the archive copy."
+                } finally {
+                    withContext(Dispatchers.IO) { prepared.delete() }
+                }
+            }
+        } else {
+            prepared?.delete()
+        }
+    }
+
+    suspend fun prepareZipArchiveCopy(): File {
+        val source = pendingZipReplaceSource
+            ?: throw IllegalStateException("The source archive is no longer open.")
+        val entry = pendingZipReplaceEntry
+            ?: throw IllegalStateException("No archive entry is selected for replacement.")
+        val replacement = pendingZipReplacementBytes
+            ?: throw IllegalStateException("Choose a replacement file first.")
+        val output = File.createTempFile("lumpforge-edited-", ".zip", context.cacheDir)
+        try {
+            withContext(Dispatchers.IO) {
+                LumpArchiveFileWriter.rewriteToFile(
+                    source = source,
+                    output = output,
+                    targetEntryIndex = entry.index,
+                    replacementBytes = replacement,
+                    replacementEntryName = entry.name,
+                    preserveDuplicates = preserveZipDuplicates
+                )
+                LumpArchiveReader.read(output)
+            }
+            return output
+        } catch (error: Exception) {
+            output.delete()
+            throw error
+        }
+    }
+
+    fun startZipSaveCopy() {
+        showZipSaveDialog = false
+        coroutineScope.launch {
+            try {
+                val prepared = prepareZipArchiveCopy()
+                pendingZipSaveCopyFile = prepared
+                val originalName = openedZip?.name ?: "archive.zip"
+                val extension = originalName.substringAfterLast('.', "zip")
+                val base = originalName.substringBeforeLast('.', originalName)
+                zipCopyDestination.launch(base + "_edited." + extension)
+            } catch (error: Exception) {
+                zipLoadError = error.localizedMessage ?: "Could not prepare the archive copy."
+                pendingZipReplaceEntry = null
+                pendingZipReplaceSource = null
+                pendingZipOriginalFile = null
+                pendingZipReplacementBytes = null
+            }
+        }
+    }
+
+    fun startZipOverwrite() {
+        showZipOverwriteDialog = false
+        coroutineScope.launch {
+            try {
+                val source = pendingZipOriginalFile
+                    ?: throw IllegalStateException("Overwrite is only available for an archive opened in large-file mode.")
+                val entry = pendingZipReplaceEntry
+                    ?: throw IllegalStateException("No archive entry is selected.")
+                val replacement = pendingZipReplacementBytes
+                    ?: throw IllegalStateException("No replacement data is available.")
+                val backup = withContext(Dispatchers.IO) {
+                    LumpArchiveFileWriter.overwriteSafely(
+                        source = source,
+                        targetEntryIndex = entry.index,
+                        replacementBytes = replacement,
+                        replacementEntryName = entry.name,
+                        preserveDuplicates = preserveZipDuplicates,
+                        createBackup = true
+                    )
+                }
+                val refreshed = withContext(Dispatchers.IO) { LumpArchiveReader.read(source) }
+                zipArchive = refreshed
+                selectedArchiveEntry = refreshed.entries.getOrNull(entry.index)
+                zipStatusMessage = if (backup != null) {
+                    "Archivo sobrescrito. Respaldo: " + backup.name
+                } else {
+                    "Archivo sobrescrito."
+                }
+            } catch (error: Exception) {
+                zipLoadError = error.localizedMessage ?: "Could not overwrite the archive."
+            } finally {
+                pendingZipReplaceEntry = null
+                pendingZipReplaceSource = null
+                pendingZipOriginalFile = null
+                pendingZipReplacementBytes = null
+            }
+        }
+    }
 
     val saveSectorEdit: (Int, WadMapSector) -> Unit = { sectorIndex, editedSector ->
         coroutineScope.launch {
@@ -1682,6 +1894,7 @@ private fun LumpForgeApp(
                     archive = zipArchive!!,
                     selectedEntry = selectedArchiveEntry,
                     currentPrefix = zipFolderPrefix,
+                    statusMessage = zipStatusMessage,
                     onOpenFolder = { zipFolderPrefix = it },
                     onGoUp = {
                         zipFolderPrefix = zipFolderPrefix
@@ -1689,7 +1902,27 @@ private fun LumpForgeApp(
                             .substringBeforeLast('/', "")
                             .let { if (it.isEmpty()) "" else it + "/" }
                     },
-                    onSelectEntry = { selectedArchiveEntry = it }
+                    onSelectEntry = { selectedArchiveEntry = it },
+                    onExportEntry = { entry ->
+                        val source = zipBackingFile
+                        if (source != null) {
+                            pendingZipExportEntry = entry
+                            pendingZipExportSource = source
+                            val displayName = LumpArchiveReader.safeDisplayName(
+                                entry.name.substringAfterLast('/').ifBlank { entry.name }
+                            )
+                            zipEntryExporter.launch(displayName)
+                        }
+                    },
+                    onReplaceEntry = { entry ->
+                        val source = zipBackingFile
+                        if (source != null && !entry.unsafePath) {
+                            pendingZipReplaceEntry = entry
+                            pendingZipReplaceSource = source
+                            pendingZipOriginalFile = openedZip?.directFile
+                            zipReplacementPicker.launch(arrayOf("*/*"))
+                        }
+                    }
                 )
 
                 rootFolder == null && activeWorkspaceTabId == "home" -> EmptyFolderState(
@@ -1905,6 +2138,112 @@ private fun LumpForgeApp(
             confirmButton = {
                 TextButton(onClick = { showAppSettings = false }) {
                     Text(lfText("Cerrar"))
+                }
+            }
+        )
+    }
+
+    if (showZipDuplicateDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showZipDuplicateDialog = false
+                pendingZipReplaceEntry = null
+                pendingZipReplaceSource = null
+                pendingZipOriginalFile = null
+                pendingZipReplacementBytes = null
+            },
+            title = { Text(lfText("Entradas duplicadas")) },
+            text = {
+                Text(
+                    lfText("Esta entrada tiene duplicados. Puedes conservar todas las ocurrencias o eliminar las demás con la misma ruta. La ocurrencia seleccionada será la que se edite.")
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    preserveZipDuplicates = false
+                    showZipDuplicateDialog = false
+                    showZipSaveDialog = true
+                }) {
+                    Text(lfText("Eliminar duplicados"))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    preserveZipDuplicates = true
+                    showZipDuplicateDialog = false
+                    showZipSaveDialog = true
+                }) {
+                    Text(lfText("Mantener duplicados"))
+                }
+            }
+        )
+    }
+
+    if (showZipSaveDialog) {
+        val canOverwrite = pendingZipOriginalFile?.let { it.isFile && it.canWrite() } == true
+        AlertDialog(
+            onDismissRequest = {
+                showZipSaveDialog = false
+                pendingZipReplaceEntry = null
+                pendingZipReplaceSource = null
+                pendingZipOriginalFile = null
+                pendingZipReplacementBytes = null
+            },
+            title = { Text(lfText("Guardar archivo")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        lfText(if (preserveZipDuplicates) "Se conservarán las entradas duplicadas." else "Se eliminarán las otras entradas duplicadas de la misma ruta.")
+                    )
+                    Text(
+                        lfText("Sobrescribir el original crea primero una copia de respaldo .bk que no se reemplaza si ya existe.")
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showZipSaveDialog = false
+                    pendingZipReplaceEntry = null
+                    pendingZipReplaceSource = null
+                    pendingZipOriginalFile = null
+                    pendingZipReplacementBytes = null
+                }) { Text(lfText("Cancelar")) }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { startZipSaveCopy() }) {
+                        Text(lfText("Guardar copia"))
+                    }
+                    if (canOverwrite) {
+                        TextButton(onClick = {
+                            showZipSaveDialog = false
+                            showZipOverwriteDialog = true
+                        }) {
+                            Text(lfText("Sobrescribir original"))
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    if (showZipOverwriteDialog) {
+        AlertDialog(
+            onDismissRequest = { showZipOverwriteDialog = false },
+            title = { Text(lfText("Confirmar sobrescritura")) },
+            text = {
+                Text(
+                    lfText("Se reconstruirá el archivo original y se guardará primero un respaldo .bk con un nombre libre. Esta acción no se puede deshacer desde LumpForge.")
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showZipOverwriteDialog = false }) {
+                    Text(lfText("Cancelar"))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { startZipOverwrite() }) {
+                    Text(lfText("Sobrescribir original"))
                 }
             }
         )
