@@ -1,0 +1,328 @@
+package com.lumpforge.app
+
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.util.zip.ZipEntry
+import java.nio.file.Files
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+class LumpArchiveFileWriterTest {
+    private lateinit var testDirectory: File
+
+    @Before
+    fun setUp() {
+        testDirectory = Files.createTempDirectory("lumpforge-archive-test").toFile()
+    }
+
+    @After
+    fun tearDown() {
+        testDirectory.deleteRecursively()
+    }
+
+    @Test
+    fun overwriteStandaloneImageKeepsVerifiedRecoveryCopy() {
+        val source = File(testDirectory, "sprite.png")
+        val original = "original-image-content".toByteArray(Charsets.UTF_8)
+        val replacement = "edited-image-content".toByteArray(Charsets.UTF_8)
+        source.writeBytes(original)
+
+        val backup = LumpArchiveFileWriter.overwriteStandaloneImageSafely(source, replacement)
+
+        val actualBackup = backup ?: error("Expected the original image to be renamed to .bk")
+        assertArrayEquals(replacement, source.readBytes())
+        assertArrayEquals(original, actualBackup.readBytes())
+        assertEquals("sprite.png.bk", actualBackup.name)
+    }
+
+    @Test
+    fun overwriteStandaloneImageWithoutBackupLeavesNoBkFile() {
+        val source = File(testDirectory, "sprite.png")
+        val original = "original-image-content".toByteArray(Charsets.UTF_8)
+        val replacement = "edited-image-content".toByteArray(Charsets.UTF_8)
+        source.writeBytes(original)
+
+        val backup = LumpArchiveFileWriter.overwriteStandaloneImageSafely(
+            source,
+            replacement,
+            createBackup = false
+        )
+
+        assertNull(backup)
+        assertArrayEquals(replacement, source.readBytes())
+        assertFalse(File(testDirectory, "sprite.png.bk").exists())
+    }
+
+    @Test
+    fun overwriteArchiveWithBackupRenamesOriginalToBk() {
+        val source = File(testDirectory, "source.wad")
+        val originalEntries = listOf(
+            "MAP01" to ByteArray(0),
+            "THINGS" to "original things".toByteArray(Charsets.UTF_8),
+            "LINEDEFS" to "original lines".toByteArray(Charsets.UTF_8)
+        )
+        source.writeBytes(createWad(originalEntries))
+        val original = source.readBytes()
+        val replacement = "edited things".toByteArray(Charsets.UTF_8)
+
+        val backup = LumpArchiveFileWriter.overwriteSafely(
+            source = source,
+            targetEntryIndex = 1,
+            replacementBytes = replacement,
+            createBackup = true
+        )
+
+        assertEquals("source.wad.bk", backup?.name)
+        assertArrayEquals(original, backup!!.readBytes())
+        assertArrayEquals(replacement, readWadEntries(source)[1].second)
+    }
+
+    @Test
+    fun overwriteArchiveWithoutBackupLeavesNoBkFile() {
+        val source = File(testDirectory, "source.wad")
+        source.writeBytes(
+            createWad(
+                listOf(
+                    "MAP01" to ByteArray(0),
+                    "THINGS" to "original things".toByteArray(Charsets.UTF_8)
+                )
+            )
+        )
+
+        val backup = LumpArchiveFileWriter.overwriteSafely(
+            source = source,
+            targetEntryIndex = 1,
+            replacementBytes = "edited things".toByteArray(Charsets.UTF_8),
+            createBackup = false
+        )
+
+        assertNull(backup)
+        assertArrayEquals("edited things".toByteArray(Charsets.UTF_8), readWadEntries(source)[1].second)
+        assertFalse(File(testDirectory, "source.wad.bk").exists())
+    }
+
+    @Test
+    fun existingBkFileIsNeverOverwritten() {
+        val source = File(testDirectory, "source.wad")
+        source.writeBytes(createWad(listOf("THINGS" to "old".toByteArray(Charsets.UTF_8))))
+        val existingBackup = File(testDirectory, "source.wad.bk")
+        val sentinel = "previous backup".toByteArray(Charsets.UTF_8)
+        existingBackup.writeBytes(sentinel)
+
+        val backup = LumpArchiveFileWriter.overwriteSafely(
+            source = source,
+            targetEntryIndex = 0,
+            replacementBytes = "new".toByteArray(Charsets.UTF_8),
+            createBackup = true
+        )
+
+        assertEquals("source-1.wad.bk", backup?.name)
+        assertArrayEquals(sentinel, existingBackup.readBytes())
+        assertArrayEquals("old".toByteArray(Charsets.UTF_8), readWadEntries(backup!!)[0].second)
+    }
+
+    @Test
+    fun rewriteZipPreservesRepeatedEntryNamesAndOrder() {
+        val source = File(testDirectory, "source.zip")
+        val output = File(testDirectory, "output.zip")
+        source.writeBytes(createZipWithDuplicateNames())
+
+        val replacement = "edited sprite".toByteArray(Charsets.UTF_8)
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            targetEntryIndex = 1,
+            replacementBytes = replacement,
+            preserveDuplicates = true
+        )
+
+        val entries = readEntries(output)
+        assertEquals(listOf("AR4CJ0.png", "AR4CJ0.png"), entries.map { it.first })
+        assertArrayEquals("first sprite".toByteArray(Charsets.UTF_8), entries[0].second)
+        assertArrayEquals(replacement, entries[1].second)
+    }
+
+    @Test
+    fun removeDuplicatesKeepsTheEditedOccurrence() {
+        val source = File(testDirectory, "source.zip")
+        val output = File(testDirectory, "output.zip")
+        source.writeBytes(createZipWithDuplicateNames())
+
+        val replacement = "edited sprite".toByteArray(Charsets.UTF_8)
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            targetEntryIndex = 1,
+            replacementBytes = replacement,
+            preserveDuplicates = false
+        )
+
+        val entries = readEntries(output)
+        assertEquals(1, entries.size)
+        assertEquals("AR4CJ0.png", entries.single().first)
+        assertArrayEquals(replacement, entries.single().second)
+    }
+
+    @Test
+    fun removeDuplicatesKeepsSameNamedLumpsInDifferentMaps() {
+        val source = File(testDirectory, "source.wad")
+        val output = File(testDirectory, "output.wad")
+        source.writeBytes(
+            createWad(
+                listOf(
+                    "MAP01" to ByteArray(0),
+                    "THINGS" to "map one things".toByteArray(),
+                    "LINEDEFS" to "map one lines".toByteArray(),
+                    "MAP02" to ByteArray(0),
+                    "THINGS" to "map two things".toByteArray(),
+                    "LINEDEFS" to "map two lines".toByteArray(),
+                    "DUPLUMP" to "first global copy".toByteArray(),
+                    "DUPLUMP" to "second global copy".toByteArray()
+                )
+            )
+        )
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source, output = output, targetEntryIndex = 1,
+            replacementBytes = "edited map one things".toByteArray(),
+            preserveDuplicates = false
+        )
+        val entries = readWadEntries(output)
+        assertEquals(
+            listOf("MAP01", "THINGS", "LINEDEFS", "MAP02", "THINGS", "LINEDEFS", "DUPLUMP"),
+            entries.map { it.first }
+        )
+        assertArrayEquals("edited map one things".toByteArray(), entries[1].second)
+        assertArrayEquals("map two things".toByteArray(), entries[4].second)
+        assertArrayEquals("first global copy".toByteArray(), entries[6].second)
+    }
+
+    private fun createWad(entries: List<Pair<String, ByteArray>>): ByteArray {
+        val output = ByteArrayOutputStream()
+        output.write("PWAD".toByteArray(Charsets.US_ASCII))
+        writeU32(output, entries.size.toLong())
+        writeU32(output, 0L)
+        val offsets = ArrayList<Long>(entries.size)
+        entries.forEach { (_, bytes) ->
+            offsets.add(output.size().toLong())
+            output.write(bytes)
+        }
+        val directoryOffset = output.size().toLong()
+        entries.forEachIndexed { index, (name, bytes) ->
+            writeU32(output, offsets[index])
+            writeU32(output, bytes.size.toLong())
+            val nameBytes = ByteArray(8)
+            val sourceName = name.toByteArray(Charsets.US_ASCII)
+            System.arraycopy(sourceName, 0, nameBytes, 0, minOf(8, sourceName.size))
+            output.write(nameBytes)
+        }
+        val wad = output.toByteArray()
+        writeU32At(wad, 8, directoryOffset)
+        return wad
+    }
+
+    private fun readWadEntries(file: File): List<Pair<String, ByteArray>> {
+        val result = ArrayList<Pair<String, ByteArray>>()
+        java.io.RandomAccessFile(file, "r").use { input ->
+            input.seek(4L)
+            val count = readU32(input)
+            val directoryOffset = readU32(input)
+            for (index in 0 until count.toInt()) {
+                input.seek(directoryOffset + index * 16L)
+                val offset = readU32(input)
+                val size = readU32(input)
+                val nameBytes = ByteArray(8).also { input.readFully(it) }
+                val name = String(nameBytes, Charsets.US_ASCII).trimEnd { it == 0.toChar() || it == ' ' }
+                val bytes = ByteArray(size.toInt())
+                input.seek(offset)
+                input.readFully(bytes)
+                result.add(name to bytes)
+            }
+        }
+        return result
+    }
+
+    private fun writeU32(output: ByteArrayOutputStream, value: Long) {
+        repeat(4) { shift -> output.write(((value ushr (shift * 8)) and 0xFFL).toInt()) }
+    }
+
+    private fun writeU32At(output: ByteArray, offset: Int, value: Long) {
+        repeat(4) { shift ->
+            output[offset + shift] = ((value ushr (shift * 8)) and 0xFFL).toByte()
+        }
+    }
+
+    private fun readU32(input: java.io.RandomAccessFile): Long {
+        val b0 = input.readUnsignedByte().toLong()
+        val b1 = input.readUnsignedByte().toLong()
+        val b2 = input.readUnsignedByte().toLong()
+        val b3 = input.readUnsignedByte().toLong()
+        return b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
+    }
+
+    private fun createZipWithDuplicateNames(): ByteArray {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("AR4CJ0.png"))
+            zip.write("first sprite".toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+
+            // Use a temporary distinct name because the JDK writer refuses
+            // duplicate names. The local and central directory names are
+            // patched to the same length after the fixture is complete.
+            zip.putNextEntry(ZipEntry("BR4CJ0.png"))
+            zip.write("second sprite".toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        return replaceAll(
+            output.toByteArray(),
+            "BR4CJ0.png".toByteArray(Charsets.UTF_8),
+            "AR4CJ0.png".toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun replaceAll(data: ByteArray, search: ByteArray, replacement: ByteArray): ByteArray {
+        require(search.size == replacement.size)
+        val result = data.copyOf()
+        var replacements = 0
+        var index = 0
+        while (index <= result.size - search.size) {
+            var matches = true
+            for (offset in search.indices) {
+                if (result[index + offset] != search[offset]) {
+                    matches = false
+                    break
+                }
+            }
+            if (matches) {
+                System.arraycopy(replacement, 0, result, index, replacement.size)
+                replacements++
+                index += search.size
+            } else {
+                index++
+            }
+        }
+        check(replacements >= 2) { "Expected to patch both ZIP entry names." }
+        return result
+    }
+
+    private fun readEntries(file: File): List<Pair<String, ByteArray>> {
+        val result = ArrayList<Pair<String, ByteArray>>()
+        ZipInputStream(FileInputStream(file)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val bytes = if (entry.isDirectory) ByteArray(0) else zip.readBytes()
+                result.add(entry.name to bytes)
+                zip.closeEntry()
+            }
+        }
+        return result
+    }
+}
