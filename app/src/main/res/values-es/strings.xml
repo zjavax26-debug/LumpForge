@@ -229,7 +229,7 @@
     <string name="large_file_mode_info" formatted="false">Permite navegar los almacenamientos del teléfono y abrir WAD, PK3 y ZIP directamente desde su ubicación original.</string>
     <string name="all_files_access_title" formatted="false">Acceso a todos los archivos</string>
     <string name="all_files_access_message" formatted="false">Android necesita que autorices a LumpForge a administrar todos los archivos para activar el modo archivos grandes. El modo normal seguirá usando únicamente la carpeta que selecciones.</string>
-    <string name="continue" formatted="false">Continuar</string>
+    <string name="continue_action" formatted="false">Continuar</string>
     <string name="storage_locations" formatted="false">Almacenamientos</string>
     <string name="parent_folder" formatted="false">Subir nivel</string>
     <string name="no_archives_found" formatted="false">No hay archivos WAD, PK3 o ZIP en esta carpeta.</string>
