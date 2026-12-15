@@ -247,7 +247,7 @@ object LumpForgeText {
         "Puerta: se abre a los 300 s" to R.string.sector_door_300,
         "Suelo dañino (20 %)" to R.string.sector_damage_20,
         "Luz con parpadeo aleatorio" to R.string.sector_flicker2,
-        "Bits no interpretados: " to R.string.unknown_bits
+        "Bits no interpretados: " to R.string.unknown_bits,
         "Textura del suelo (máximo 8 caracteres)" to R.string.floor_texture_input,
         "Textura del techo (máximo 8 caracteres)" to R.string.ceiling_texture_input,
         "Iluminación (0–255)" to R.string.lighting_input,
@@ -261,7 +261,6 @@ object LumpForgeText {
         "Solicitando reanudación a FluidSynth…" to R.string.request_resume,
         "Todos los parches se encontraron y se decodificaron." to R.string.patches_found,
         "No se pudo reconstruir la textura." to R.string.texture_no_preview,
-        "Este recurso contiene datos de definición, no una imagen individual." to R.string.texture_data_only,
     )
 
     fun resolve(context: Context, source: String): String {
