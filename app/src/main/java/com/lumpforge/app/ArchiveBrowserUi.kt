@@ -1,0 +1,361 @@
+package com.lumpforge.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import java.io.File
+import java.util.Locale
+
+internal data class ArchiveBrowserRow(
+    val key: String,
+    val name: String,
+    val path: String,
+    val isDirectory: Boolean,
+    val entry: LumpArchiveEntry?,
+    val size: Long,
+    val unsafePath: Boolean = false,
+    val duplicateOrdinal: Int = 1
+)
+
+internal fun buildArchiveBrowserRows(
+    archive: LumpArchiveIndex,
+    prefix: String
+): List<ArchiveBrowserRow> {
+    val folders = LinkedHashMap<String, ArchiveBrowserRow>()
+    val files = ArrayList<ArchiveBrowserRow>()
+    val duplicateOrdinals = HashMap<String, Int>()
+
+    archive.entries.forEach { entry ->
+        val rawPath = entry.name.replace('\\', '/')
+        if (entry.unsafePath) {
+            if (prefix.isEmpty() && !entry.isDirectory) {
+                files += ArchiveBrowserRow(
+                    key = "entry-" + entry.index,
+                    name = LumpArchiveReader.safeDisplayName(rawPath),
+                    path = rawPath,
+                    isDirectory = false,
+                    entry = entry,
+                    size = entry.size,
+                    unsafePath = true
+                )
+            }
+            return@forEach
+        }
+
+        if (entry.isDirectory) {
+            val directoryPath = rawPath.trimEnd('/') + "/"
+            if (!directoryPath.startsWith(prefix, ignoreCase = true)) return@forEach
+            val remainder = directoryPath.substring(prefix.length)
+            val segment = remainder.substringBefore('/')
+            if (segment.isBlank()) return@forEach
+            val virtualPath = prefix + segment + "/"
+            folders.putIfAbsent(
+                virtualPath.lowercase(Locale.ROOT),
+                ArchiveBrowserRow(
+                    key = "dir-" + virtualPath.lowercase(Locale.ROOT),
+                    name = segment,
+                    path = virtualPath,
+                    isDirectory = true,
+                    entry = entry,
+                    size = 0L
+                )
+            )
+            return@forEach
+        }
+
+        if (!rawPath.startsWith(prefix, ignoreCase = true)) return@forEach
+        val remainder = rawPath.substring(prefix.length)
+        if (remainder.isEmpty()) return@forEach
+        val slash = remainder.indexOf('/')
+        if (slash >= 0) {
+            val segment = remainder.substring(0, slash)
+            if (segment.isBlank() || segment == "." || segment == "..") return@forEach
+            val virtualPath = prefix + segment + "/"
+            folders.putIfAbsent(
+                virtualPath.lowercase(Locale.ROOT),
+                ArchiveBrowserRow(
+                    key = "dir-" + virtualPath.lowercase(Locale.ROOT),
+                    name = segment,
+                    path = virtualPath,
+                    isDirectory = true,
+                    entry = null,
+                    size = 0L
+                )
+            )
+        } else {
+            val normalized = LumpArchiveReader.normalizeZipPath(rawPath)
+            val occurrence = (duplicateOrdinals[normalized] ?: 0) + 1
+            duplicateOrdinals[normalized] = occurrence
+            files += ArchiveBrowserRow(
+                key = "entry-" + entry.index,
+                name = if (occurrence > 1) remainder + " (" + occurrence + ")" else remainder,
+                path = rawPath,
+                isDirectory = false,
+                entry = entry,
+                size = entry.size,
+                duplicateOrdinal = occurrence
+            )
+        }
+    }
+
+    return (folders.values + files).sortedWith(
+        compareByDescending<ArchiveBrowserRow> { it.isDirectory }
+            .thenBy { it.name.lowercase(Locale.ROOT) }
+            .thenBy { it.entry?.index ?: -1 }
+    )
+}
+
+@Composable
+internal fun LargeFileHome(
+    entries: List<BrowserEntry>,
+    currentFolder: File?,
+    isLoading: Boolean,
+    onNavigate: (File) -> Unit,
+    onUp: () -> Unit,
+    onOpenArchive: (BrowserEntry) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    lfText(if (currentFolder == null) "Almacenamientos disponibles" else currentFolder.name),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1
+                )
+                Text(
+                    lfText(currentFolder?.absolutePath ?: "Almacenamientos"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            if (currentFolder != null) {
+                OutlinedButton(onClick = onUp) {
+                    Text(lfText("Subir nivel"))
+                }
+            }
+        }
+        HorizontalDivider()
+        when {
+            isLoading -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+            entries.isEmpty() -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    lfText(if (currentFolder == null) "No hay almacenamientos disponibles." else "No hay archivos WAD, PK3 o ZIP en esta carpeta."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(entries, key = { it.directFile?.absolutePath ?: it.document.uri.toString() }) { entry ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val file = entry.directFile ?: return@clickable
+                                if (entry.isDirectory) onNavigate(file) else onOpenArchive(entry)
+                            },
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(
+                                if (entry.isDirectory) "📁" else "🧩",
+                                style = MaterialTheme.typography.headlineSmall
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(entry.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                                Text(
+                                    lfText(if (entry.isDirectory) "Carpeta" else formatSize(entry.size)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                if (entry.isDirectory) "›" else lfText("Abrir"),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ZipArchiveBrowser(
+    archive: LumpArchiveIndex,
+    selectedEntry: LumpArchiveEntry?,
+    currentPrefix: String,
+    onOpenFolder: (String) -> Unit,
+    onGoUp: () -> Unit,
+    onSelectEntry: (LumpArchiveEntry) -> Unit
+) {
+    val rows = remember(archive, currentPrefix) {
+        buildArchiveBrowserRows(archive, currentPrefix)
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    "PK3 / ZIP · " + formatSize(archive.fileSize),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    lfText("Archivos: ") + archive.entries.count { !it.isDirectory } +
+                        " · " + lfText("Grupos duplicados: ") + archive.duplicates.size +
+                        " · " + formatSize(archive.expandedSize) + " " + lfText("descomprimido"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (archive.duplicateEntryCount > 0) {
+                    Text(
+                        archive.duplicateEntryCount.toString() + " · " +
+                            lfText("Las entradas repetidas se conservan como recursos separados."),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                lfText("Contenido") + if (currentPrefix.isEmpty()) "" else " / " + currentPrefix.trimEnd('/'),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1
+            )
+            if (currentPrefix.isNotEmpty()) {
+                TextButton(onClick = onGoUp) { Text(lfText("Subir nivel")) }
+            }
+        }
+        HorizontalDivider()
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            items(rows, key = { it.key }) { row ->
+                val selected = selectedEntry?.index == row.entry?.index
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (row.isDirectory) onOpenFolder(row.path)
+                            else row.entry?.let(onSelectEntry)
+                        },
+                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surface
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(if (row.isDirectory) "📁" else if (row.unsafePath) "⚠️" else "📄")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                row.name,
+                                maxLines = 1,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                if (row.isDirectory) lfText("Carpeta")
+                                else "#" + (row.entry?.index?.toString() ?: "-") + " · " + formatSize(row.size) +
+                                    if (row.unsafePath) " · " + lfText("Ruta no segura") else "",
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (row.unsafePath) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (row.isDirectory) {
+                            Text("›", color = MaterialTheme.colorScheme.primary)
+                        } else if (row.duplicateOrdinal > 1) {
+                            Text(
+                                lfText("Duplicado"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            }
+        }
+        selectedEntry?.let { entry ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(lfText("Recurso seleccionado"), style = MaterialTheme.typography.titleSmall)
+                    Text(entry.name, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "#" + entry.index + " · " + formatSize(entry.size) +
+                            if (entry.unsafePath) " · " + lfText("Ruta no segura") else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (entry.unsafePath) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}

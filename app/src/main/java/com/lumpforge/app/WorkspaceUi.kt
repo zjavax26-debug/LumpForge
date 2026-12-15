@@ -32,7 +32,8 @@ import androidx.compose.ui.unit.dp
 internal data class WorkspaceTab(
     val id: String,
     val title: String,
-    val format: String
+    val format: String,
+    val entry: BrowserEntry
 )
 
 @Composable
@@ -41,6 +42,7 @@ internal fun WorkspaceGlyph(
     modifier: Modifier = Modifier,
     tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
 ) {
+    val surfaceColor = MaterialTheme.colorScheme.surface
     androidx.compose.foundation.Canvas(modifier = modifier.size(24.dp)) {
         val stroke = size.minDimension * 0.105f
         val inset = size.minDimension * 0.17f
@@ -82,7 +84,7 @@ internal fun WorkspaceGlyph(
                     size = Size(size.width - inset * 2.4f, size.height - centerY * 0.92f)
                 )
                 drawRect(
-                    MaterialTheme.colorScheme.surface,
+                    surfaceColor,
                     topLeft = Offset(centerX - stroke * 0.75f, size.height - inset * 1.2f),
                     size = Size(stroke * 1.5f, inset * 1.45f)
                 )

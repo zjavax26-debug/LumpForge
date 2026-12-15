@@ -249,4 +249,8 @@
     <string name="duplicate_groups" formatted="false">duplicate groups</string>
     <string name="expanded" formatted="false">expanded</string>
     <string name="repeated_entries" formatted="false">repeated entries are preserved as separate resources.</string>
+    <string name="archive_files_prefix" formatted="false">Files: </string>
+    <string name="archive_duplicate_groups_prefix" formatted="false">Duplicate groups: </string>
+    <string name="archive_expanded" formatted="false">expanded</string>
+    <string name="archive_repeated_entries" formatted="false">Repeated entries are kept as separate resources.</string>
 </resources>

@@ -292,6 +292,10 @@ object LumpForgeText {
         "duplicate groups" to R.string.duplicate_groups,
         "expanded" to R.string.expanded,
         "repeated entries are preserved as separate resources." to R.string.repeated_entries,
+        "Archivos: " to R.string.archive_files_prefix,
+        "Grupos duplicados: " to R.string.archive_duplicate_groups_prefix,
+        "descomprimido" to R.string.archive_expanded,
+        "Las entradas repetidas se conservan como recursos separados." to R.string.archive_repeated_entries,
     )
 
     fun resolve(context: Context, source: String): String {

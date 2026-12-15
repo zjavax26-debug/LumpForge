@@ -23,7 +23,16 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 - Safe overwrite: rebuild beside the source, validate the rebuilt archive, then install atomically. Optional `.bk` backups are never overwritten; failed installation attempts restore the original. Save-copy uses the same rebuild path without modifying the source.
 - Tests ported from Sprite Offset cover ZIP duplicate retention/removal, WAD map-local duplicate scoping, backup collision handling, and safe replacement.
 
-## Stage 2 — workspace navigation UI
+## Stage 2 — workspace navigation UI (implemented)
+- Dark-first appearance with System / Dark / Light theme modes.
+- Top-left hamburger opens the intentionally empty navigation drawer.
+- Top-right overflow menu exposes Settings; the app settings dialog contains theme, language, audio and file-access settings.
+- Fixed, non-closable Home tab plus closable archive tabs.
+- Normal mode retains the existing SAF folder-tree picker; Home returns to the originally authorized folder.
+- Large-file mode is opt-in and re-checks Android's all-files access permission on resume.
+- Large-file Home lists primary and mounted storage volumes, then folders and WAD/PK3/ZIP files only; archives are opened by direct path without staging the whole source archive into cache.
+- Normal-mode PK3/ZIP files are staged to cache with a 64 MB input cap before indexing.
+
 
 - Fixed Home tab, closable archive tabs, left navigation drawer and top-right Settings menu.
 - Normal mode keeps the existing SAF folder-tree permission and folder navigation unchanged.
@@ -31,9 +40,9 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 - Large-file browser lists storage roots, navigates folders, and shows only WAD, PK3 and ZIP files beside directories. Archive files are opened from their original paths, not copied into app cache.
 - New theme preference (System / Dark / Light); Dark is the initial appearance.
 
-## Stage 3 — archive editing UI
+## Stage 3 — archive editing UI (in progress)
 
-- Unified WAD/PK3 resource tab with archive information, duplicate reports, per-entry export/replace, duplicate-choice prompt on save, Save copy and Overwrite original.
+- PK3/ZIP tabs now browse virtual folders, all file types, physical entry indices, duplicate occurrences, and unsafe path warnings. Entry export/replacement actions, duplicate-choice prompt, Save copy and Overwrite original remain for the next editing increment.
 - WAD map editing and MIDI/audio features remain available.
 - Remaining format-specific editors (text, images, sound, maps, scripts) will be connected to the common archive entry model without flattening duplicate names.
 
