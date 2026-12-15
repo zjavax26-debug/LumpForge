@@ -25,6 +25,7 @@ android {
         targetSdk = 35
         versionCode = 20
         versionName = "0.6.5"
+        resourceConfigurations.addAll(listOf("en", "es"))
         ndk {
             abiFilters += "arm64-v8a"
         }
