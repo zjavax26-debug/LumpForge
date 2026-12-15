@@ -218,4 +218,6 @@
     <string name="patches_found" formatted="false">All patches were found and decoded.</string>
     <string name="texture_no_preview" formatted="false">Could not reconstruct the texture.</string>
     <string name="texture_data_only" formatted="false">This resource contains definition data, not an individual image.</string>
+    <string name="sector_oscillating_light" formatted="false">Oscillating light</string>
+    <string name="sector_secret" formatted="false">Secret</string>
 </resources>

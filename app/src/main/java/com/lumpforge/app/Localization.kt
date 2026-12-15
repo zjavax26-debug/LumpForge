@@ -261,6 +261,8 @@ object LumpForgeText {
         "Solicitando reanudación a FluidSynth…" to R.string.request_resume,
         "Todos los parches se encontraron y se decodificaron." to R.string.patches_found,
         "No se pudo reconstruir la textura." to R.string.texture_no_preview,
+        "Luz oscilante" to R.string.sector_oscillating_light,
+        "Secreto" to R.string.sector_secret,
     )
 
     fun resolve(context: Context, source: String): String {
@@ -382,6 +384,38 @@ object LumpForgeText {
                 .replace(" Todos los parches se encontraron y se decodificaron.", " All patches were found and decoded.")
         if (source.startsWith("Pista lista para exportar."))
             return "Track ready to export. Select a .sf2 SoundFont to play it here."
+        starts("Especial de sector ", "Sector special ")?.let { return it }
+        starts("No se pudo localizar el marcador ", "Could not locate map marker ")?.let { return it }
+        if (source.startsWith("Android inició el paquete, pero no pudo enlazar el servicio FluidSynth.")) {
+            return "Android started the package but could not bind the FluidSynth service." +
+                source.removePrefix("Android inició el paquete, pero no pudo enlazar el servicio FluidSynth.")
+        }
+        if (source.startsWith("No se pudo iniciar automáticamente el servicio FluidSynth.")) {
+            return "Could not automatically start the FluidSynth service." +
+                source.removePrefix("No se pudo iniciar automáticamente el servicio FluidSynth.")
+        }
+        if (source.startsWith("No se pudo comprobar el canal Messenger de ")) {
+            return "Could not verify the Messenger channel for " +
+                source.removePrefix("No se pudo comprobar el canal Messenger de ")
+        }
+        if (source.startsWith("Android tampoco pudo consultar el componente: ")) {
+            return "Android could not query the service component either: " +
+                source.removePrefix("Android tampoco pudo consultar el componente: ")
+        }
+        if (source.startsWith("Error al iniciar o enlazar con FluidSynth: ")) {
+            return "Error starting or binding FluidSynth: " +
+                source.removePrefix("Error al iniciar o enlazar con FluidSynth: ")
+        }
+        if (source.startsWith("Android rechazó el inicio o el permiso del servicio ")) {
+            return "Android rejected the start or permission for service " +
+                source.removePrefix("Android rechazó el inicio o el permiso del servicio ")
+        }
+        if (source.startsWith("No se pudo enviar los archivos requeridos al complemento.")) {
+            return "Could not send the required files to the add-on."
+        }
+        if (source.startsWith("Android no pudo abrir el SoundFont seleccionado.")) {
+            return "Android could not open the selected SoundFont."
+        }
         if (source.startsWith("Reproduciendo MIDI con "))
             return "Playing MIDI with " + source.removePrefix("Reproduciendo MIDI con ")
         if (source.startsWith("Preparando ") && source.endsWith("…"))

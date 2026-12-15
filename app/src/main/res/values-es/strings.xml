@@ -218,4 +218,6 @@
     <string name="patches_found" formatted="false">Todos los parches se encontraron y se decodificaron.</string>
     <string name="texture_no_preview" formatted="false">No se pudo reconstruir la textura.</string>
     <string name="texture_data_only" formatted="false">Este recurso contiene datos de definición, no una imagen individual.</string>
+    <string name="sector_oscillating_light" formatted="false">Luz oscilante</string>
+    <string name="sector_secret" formatted="false">Secreto</string>
 </resources>
