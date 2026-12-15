@@ -1930,17 +1930,17 @@ private fun LumpForgeApp(
                         showLargeAccessDialog = false
                         pendingLargeAccess = true
                         try {
-                            startActivity(
+                            context.startActivity(
                                 Intent(
                                     Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                                     Uri.parse("package:" + context.packageName)
-                                )
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         } catch (_: Exception) {
-                            pendingLargeAccess = false
-                            runCatching {
-                                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                            }
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
                         }
                     }
                 ) { Text(lfText("Continuar")) }
