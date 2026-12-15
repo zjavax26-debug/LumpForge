@@ -145,7 +145,6 @@ object LumpForgeText {
         "Reproducción finalizada." to R.string.playback_finished,
         "No se pudo reproducir este sonido." to R.string.sound_error,
         "Selecciona un archivo SoundFont con extensión .sf2." to R.string.select_sf2,
-        "SoundFont seleccionado: %1$s." to R.string.sf_selected,
         "No se pudo seleccionar el SoundFont." to R.string.sf_select_error,
         "Preparando música…" to R.string.preparing_music,
         "Música en pausa." to R.string.music_paused,
@@ -257,7 +256,7 @@ object LumpForgeText {
     }
 
     private fun resolveDynamic(context: Context, source: String): String {
-        Regex("^(\\\\d+) elementos$").matchEntire(source)?.let { return "${it.groupValues[1]} items" }
+        Regex("^(\\d+) elementos$").matchEntire(source)?.let { return "${it.groupValues[1]} items" }
         fun starts(prefix: String, english: String): String? =
             if (source.startsWith(prefix)) english + source.removePrefix(prefix) else null
         starts("Índice: ", "Index: ")?.let { return it }
