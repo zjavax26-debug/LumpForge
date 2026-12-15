@@ -5,6 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
+import android.os.storage.StorageManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -36,6 +39,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,6 +66,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -91,6 +103,14 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    var resumeSignal by mutableIntStateOf(0)
+        private set
+
+    override fun onResume() {
+        super.onResume()
+        resumeSignal++
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
     }
@@ -98,10 +118,28 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
-                LumpForgeApp()
-            }
+            LumpForgeRoot()
         }
+    }
+}
+
+@Composable
+private fun LumpForgeRoot() {
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("lumpforge_workspace", Context.MODE_PRIVATE)
+    }
+    var themeMode by remember {
+        mutableStateOf(preferences.getString("theme_mode", "dark") ?: "dark")
+    }
+    LumpForgeTheme(themeMode) {
+        LumpForgeApp(
+            themeMode = themeMode,
+            onThemeModeChange = { mode ->
+                themeMode = mode
+                preferences.edit().putString("theme_mode", mode).apply()
+            }
+        )
     }
 }
 
@@ -198,12 +236,13 @@ private fun findInstalledAudioEngines(context: Context): List<InstalledAudioEngi
     }.getOrDefault(emptyList())
 }
 
-private data class BrowserEntry(
+internal data class BrowserEntry(
     val document: DocumentFile,
     val name: String,
     val isDirectory: Boolean,
     val size: Long,
-    val mimeType: String?
+    val mimeType: String?,
+    val directFile: File? = null
 )
 
 private data class WadLumpSource(val file: BrowserEntry, val lump: WadLump)
@@ -216,11 +255,42 @@ private data class LoadedBaseWad(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LumpForgeApp() {
+private fun LumpForgeApp(
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit
+) {
     val context = LocalContext.current
     val audioPreferences = remember {
         context.getSharedPreferences("lumpforge_audio", Context.MODE_PRIVATE)
     }
+    val workspacePreferences = remember {
+        context.getSharedPreferences("lumpforge_workspace", Context.MODE_PRIVATE)
+    }
+    val activityResumeSignal = (context as? MainActivity)?.resumeSignal ?: 0
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var topMenuExpanded by remember { mutableStateOf(false) }
+    var showAppSettings by remember { mutableStateOf(false) }
+    var showLargeAccessDialog by remember { mutableStateOf(false) }
+    var pendingLargeAccess by remember { mutableStateOf(false) }
+    var largeFileModeEnabled by remember {
+        mutableStateOf(
+            workspacePreferences.getBoolean("large_file_mode", false) &&
+                Environment.isExternalStorageManager()
+        )
+    }
+    var largeCurrentFolder by remember { mutableStateOf<File?>(null) }
+    var largeEntries by remember { mutableStateOf<List<BrowserEntry>>(emptyList()) }
+    var isLoadingLargeEntries by remember { mutableStateOf(false) }
+    var openWorkspaceTabs by remember { mutableStateOf<List<WorkspaceTab>>(emptyList()) }
+    var activeWorkspaceTabId by remember { mutableStateOf("home") }
+    var openedZip by remember { mutableStateOf<BrowserEntry?>(null) }
+    var zipArchive by remember { mutableStateOf<LumpArchiveIndex?>(null) }
+    var zipBackingFile by remember { mutableStateOf<File?>(null) }
+    var zipOwnedCacheFile by remember { mutableStateOf<File?>(null) }
+    var zipLoadError by remember { mutableStateOf<String?>(null) }
+    var isLoadingZip by remember { mutableStateOf(false) }
+    var zipFolderPrefix by remember { mutableStateOf("") }
+    var selectedArchiveEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var soundFontUriString by remember {
         mutableStateOf(audioPreferences.getString("soundfont_uri", null))
     }
@@ -262,6 +332,61 @@ private fun LumpForgeApp() {
     var musicDetails by remember { mutableStateOf<String?>(null) }
     var pendingMidiBytes by remember { mutableStateOf<ByteArray?>(null) }
     val coroutineScope = rememberCoroutineScope()
+
+    fun returnToHomeTab() {
+        activeWorkspaceTabId = "home"
+        openedWad = null
+        openedZip = null
+        selectedEntry = null
+        selectedArchiveEntry = null
+        zipFolderPrefix = ""
+        largeCurrentFolder = null
+        currentFolder = rootFolder
+    }
+
+    fun openArchiveTab(entry: BrowserEntry) {
+        val extension = entry.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension !in setOf("wad", "pk3", "zip")) return
+        val id = entry.directFile?.absolutePath ?: entry.document.uri.toString()
+        val format = if (extension == "wad") "WAD" else "PK3/ZIP"
+        val tab = WorkspaceTab(id, entry.name, format, entry)
+        openWorkspaceTabs = openWorkspaceTabs.filterNot { it.id == id } + tab
+        activeWorkspaceTabId = id
+        selectedEntry = null
+        selectedArchiveEntry = null
+        zipFolderPrefix = ""
+        if (extension == "wad") {
+            openedZip = null
+            openedWad = entry
+        } else {
+            openedWad = null
+            openedZip = entry
+        }
+    }
+
+    fun activateWorkspaceTab(tabId: String) {
+        if (tabId == "home") {
+            returnToHomeTab()
+            return
+        }
+        val tab = openWorkspaceTabs.firstOrNull { it.id == tabId } ?: return
+        activeWorkspaceTabId = tabId
+        selectedEntry = null
+        selectedArchiveEntry = null
+        zipFolderPrefix = ""
+        if (tab.format == "WAD") {
+            openedZip = null
+            openedWad = tab.entry
+        } else {
+            openedWad = null
+            openedZip = tab.entry
+        }
+    }
+
+    fun closeWorkspaceTab(tabId: String) {
+        openWorkspaceTabs = openWorkspaceTabs.filterNot { it.id == tabId }
+        if (activeWorkspaceTabId == tabId) returnToHomeTab()
+    }
     var isLoading by remember { mutableStateOf(false) }
     var isSavingMap by remember { mutableStateOf(false) }
     var pendingMapToSelect by remember { mutableStateOf<String?>(null) }
@@ -318,6 +443,138 @@ private fun LumpForgeApp() {
     }
     var loadError by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(activityResumeSignal) {
+        if (pendingLargeAccess) {
+            pendingLargeAccess = false
+            if (Environment.isExternalStorageManager()) {
+                largeFileModeEnabled = true
+                workspacePreferences.edit().putBoolean("large_file_mode", true).apply()
+            } else {
+                largeFileModeEnabled = false
+                workspacePreferences.edit().putBoolean("large_file_mode", false).apply()
+            }
+        }
+        if (largeFileModeEnabled && !Environment.isExternalStorageManager()) {
+            largeFileModeEnabled = false
+            workspacePreferences.edit().putBoolean("large_file_mode", false).apply()
+            largeCurrentFolder = null
+            largeEntries = emptyList()
+        }
+    }
+
+    LaunchedEffect(largeFileModeEnabled, largeCurrentFolder, activityResumeSignal) {
+        if (!largeFileModeEnabled) {
+            largeEntries = emptyList()
+            isLoadingLargeEntries = false
+            return@LaunchedEffect
+        }
+        if (!Environment.isExternalStorageManager()) {
+            largeFileModeEnabled = false
+            workspacePreferences.edit().putBoolean("large_file_mode", false).apply()
+            return@LaunchedEffect
+        }
+        isLoadingLargeEntries = true
+        try {
+            val files = withContext(Dispatchers.IO) {
+                val candidates = if (largeCurrentFolder == null) {
+                    getLargeStorageRoots(context)
+                } else {
+                    largeCurrentFolder?.listFiles()?.filter { file ->
+                        file.isDirectory || isSupportedArchiveFile(file)
+                    }?.toList().orEmpty()
+                }
+                candidates
+                    .filter { it.isDirectory || isSupportedArchiveFile(it) }
+                    .sortedWith(
+                        compareByDescending<File> { it.isDirectory }
+                            .thenBy { it.name.lowercase(Locale.ROOT) }
+                    )
+            }
+            largeEntries = files.map { file ->
+                BrowserEntry(
+                    document = DocumentFile.fromFile(file),
+                    name = file.name.ifBlank { file.absolutePath },
+                    isDirectory = file.isDirectory,
+                    size = if (file.isFile) file.length() else 0L,
+                    mimeType = null,
+                    directFile = file
+                )
+            }
+        } catch (error: Exception) {
+            largeEntries = emptyList()
+            loadError = error.localizedMessage ?: "No se pudo leer el almacenamiento."
+        } finally {
+            isLoadingLargeEntries = false
+        }
+    }
+
+    LaunchedEffect(openedZip?.document?.uri?.toString(), openedZip?.directFile?.absolutePath) {
+        val source = openedZip
+        if (source == null) {
+            zipOwnedCacheFile?.delete()
+            zipOwnedCacheFile = null
+            zipBackingFile = null
+            zipArchive = null
+            selectedArchiveEntry = null
+            zipLoadError = null
+            isLoadingZip = false
+            return@LaunchedEffect
+        }
+
+        isLoadingZip = true
+        zipLoadError = null
+        zipArchive = null
+        selectedArchiveEntry = null
+        zipFolderPrefix = ""
+        val previousCache = zipOwnedCacheFile
+        zipOwnedCacheFile = null
+        zipBackingFile = null
+        previousCache?.delete()
+        var stagedFile: File? = null
+        try {
+            val resolved = withContext(Dispatchers.IO) {
+                val direct = source.directFile
+                if (direct != null) {
+                    require(direct.isFile && direct.canRead()) {
+                        "Android no puede leer el archivo desde el almacenamiento."
+                    }
+                    direct
+                } else {
+                    val temp = File.createTempFile("lumpforge-pk3-", ".zip", context.cacheDir)
+                    stagedFile = temp
+                    val input = context.contentResolver.openInputStream(source.document.uri)
+                        ?: throw IllegalStateException("Android no pudo abrir el archivo.")
+                    input.use { sourceStream ->
+                        temp.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = sourceStream.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                total += count.toLong()
+                                require(total <= 64L * 1024L * 1024L) {
+                                    "El archivo supera el límite de 64 MB del modo normal. Activa el modo archivos grandes."
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    temp
+                }
+            }
+            val parsed = withContext(Dispatchers.IO) { LumpArchiveReader.read(resolved) }
+            zipBackingFile = resolved
+            if (source.directFile == null) zipOwnedCacheFile = resolved
+            zipArchive = parsed
+        } catch (error: Exception) {
+            stagedFile?.delete()
+            zipLoadError = error.localizedMessage ?: "No se pudo leer el archivo PK3/ZIP."
+        } finally {
+            isLoadingZip = false
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             soundPlaybackJob?.cancel()
@@ -329,6 +586,7 @@ private fun LumpForgeApp() {
             audioEngineClient?.close()
             audioEngineClient = null
             activeMidiFile?.delete()
+            zipOwnedCacheFile?.delete()
         }
     }
 
@@ -855,7 +1113,7 @@ private fun LumpForgeApp() {
         }
     }
 
-    LaunchedEffect(openedWad?.document?.uri) {
+    LaunchedEffect(openedWad?.document?.uri?.toString(), openedWad?.directFile?.absolutePath) {
         val wad = openedWad
         if (wad == null) {
             wadArchive = null
@@ -870,7 +1128,8 @@ private fun LumpForgeApp() {
 
         try {
             val parsed = withContext(Dispatchers.IO) {
-                val input = context.contentResolver.openInputStream(wad.document.uri)
+                val input = wad.directFile?.inputStream()
+                    ?: context.contentResolver.openInputStream(wad.document.uri)
                     ?: throw IllegalStateException("Android no pudo abrir este archivo.")
                 input.use { WadReader.read(it, wad.size) }
             }
