@@ -253,4 +253,18 @@
     <string name="archive_duplicate_groups_prefix" formatted="false">Grupos duplicados: </string>
     <string name="archive_expanded" formatted="false">descomprimido</string>
     <string name="archive_repeated_entries" formatted="false">Las entradas repetidas se conservan como recursos separados.</string>
+    <string name="duplicate_entries" formatted="false">Entradas duplicadas</string>
+    <string name="duplicate_choice" formatted="false">Esta entrada tiene duplicados. Puedes conservar todas las ocurrencias o eliminar las demás con la misma ruta. La ocurrencia seleccionada será la que se edite.</string>
+    <string name="remove_duplicates" formatted="false">Eliminar duplicados</string>
+    <string name="keep_duplicates" formatted="false">Mantener duplicados</string>
+    <string name="save_file" formatted="false">Guardar archivo</string>
+    <string name="duplicates_keep_note" formatted="false">Se conservarán las entradas duplicadas.</string>
+    <string name="duplicates_remove_note" formatted="false">Se eliminarán las otras entradas duplicadas de la misma ruta.</string>
+    <string name="overwrite_backup_note" formatted="false">Sobrescribir el original crea primero una copia de respaldo .bk que no se reemplaza si ya existe.</string>
+    <string name="overwrite_confirm" formatted="false">Confirmar sobrescritura</string>
+    <string name="overwrite_warning" formatted="false">Se reconstruirá el archivo original y se guardará primero un respaldo .bk con un nombre libre. Esta acción no se puede deshacer desde LumpForge.</string>
+    <string name="entry_exported" formatted="false">Entrada exportada.</string>
+    <string name="archive_copy_saved" formatted="false">Copia de archivo guardada.</string>
+    <string name="archive_overwritten" formatted="false">Archivo sobrescrito.</string>
+    <string name="archive_overwritten_backup_prefix" formatted="false">Archivo sobrescrito. Respaldo: </string>
 </resources>

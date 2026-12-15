@@ -296,6 +296,20 @@ object LumpForgeText {
         "Grupos duplicados: " to R.string.archive_duplicate_groups_prefix,
         "descomprimido" to R.string.archive_expanded,
         "Las entradas repetidas se conservan como recursos separados." to R.string.archive_repeated_entries,
+        "Entradas duplicadas" to R.string.duplicate_entries,
+        "Esta entrada tiene duplicados. Puedes conservar todas las ocurrencias o eliminar las demás con la misma ruta. La ocurrencia seleccionada será la que se edite." to R.string.duplicate_choice,
+        "Eliminar duplicados" to R.string.remove_duplicates,
+        "Mantener duplicados" to R.string.keep_duplicates,
+        "Guardar archivo" to R.string.save_file,
+        "Se conservarán las entradas duplicadas." to R.string.duplicates_keep_note,
+        "Se eliminarán las otras entradas duplicadas de la misma ruta." to R.string.duplicates_remove_note,
+        "Sobrescribir el original crea primero una copia de respaldo .bk que no se reemplaza si ya existe." to R.string.overwrite_backup_note,
+        "Confirmar sobrescritura" to R.string.overwrite_confirm,
+        "Se reconstruirá el archivo original y se guardará primero un respaldo .bk con un nombre libre. Esta acción no se puede deshacer desde LumpForge." to R.string.overwrite_warning,
+        "Entrada exportada." to R.string.entry_exported,
+        "Copia de archivo guardada." to R.string.archive_copy_saved,
+        "Archivo sobrescrito." to R.string.archive_overwritten,
+        "Archivo sobrescrito. Respaldo: " to R.string.archive_overwritten_backup_prefix,
     )
 
     fun resolve(context: Context, source: String): String {
@@ -449,6 +463,8 @@ object LumpForgeText {
         if (source.startsWith("Android no pudo abrir el SoundFont seleccionado.")) {
             return "Android could not open the selected SoundFont."
         }
+        if (source.startsWith("Archivo sobrescrito. Respaldo: "))
+            return "Archive overwritten. Backup: " + source.removePrefix("Archivo sobrescrito. Respaldo: ")
         if (source.startsWith("Reproduciendo MIDI con "))
             return "Playing MIDI with " + source.removePrefix("Reproduciendo MIDI con ")
         if (source.startsWith("Preparando ") && source.endsWith("…"))

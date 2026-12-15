@@ -253,4 +253,18 @@
     <string name="archive_duplicate_groups_prefix" formatted="false">Duplicate groups: </string>
     <string name="archive_expanded" formatted="false">expanded</string>
     <string name="archive_repeated_entries" formatted="false">Repeated entries are kept as separate resources.</string>
+    <string name="duplicate_entries" formatted="false">Duplicate entries</string>
+    <string name="duplicate_choice" formatted="false">This entry has duplicates. You can keep all occurrences or remove the other entries with the same path. The selected occurrence will be the one edited.</string>
+    <string name="remove_duplicates" formatted="false">Remove duplicates</string>
+    <string name="keep_duplicates" formatted="false">Keep duplicates</string>
+    <string name="save_file" formatted="false">Save archive</string>
+    <string name="duplicates_keep_note" formatted="false">Duplicate entries will be kept.</string>
+    <string name="duplicates_remove_note" formatted="false">Other entries with the same path will be removed.</string>
+    <string name="overwrite_backup_note" formatted="false">Overwriting the original first creates a .bk backup that is never replaced if it already exists.</string>
+    <string name="overwrite_confirm" formatted="false">Confirm overwrite</string>
+    <string name="overwrite_warning" formatted="false">The original archive will be rebuilt after creating a .bk backup with an available name. This action cannot be undone from LumpForge.</string>
+    <string name="entry_exported" formatted="false">Entry exported.</string>
+    <string name="archive_copy_saved" formatted="false">Archive copy saved.</string>
+    <string name="archive_overwritten" formatted="false">Archive overwritten.</string>
+    <string name="archive_overwritten_backup_prefix" formatted="false">Archive overwritten. Backup: </string>
 </resources>
