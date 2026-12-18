@@ -298,6 +298,7 @@ private fun LumpForgeApp(
     var zipTextEditorDraft by remember { mutableStateOf("") }
     var zipTextEditorEncoding by remember { mutableStateOf("UTF-8") }
     var zipTextEditorBom by remember { mutableStateOf(byteArrayOf()) }
+    var zipTextEditorError by remember { mutableStateOf<String?>(null) }
     var pendingZipExportEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var pendingZipExportSource by remember { mutableStateOf<File?>(null) }
     var pendingZipReplaceEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
@@ -1185,6 +1186,7 @@ private fun LumpForgeApp(
         zipTextEditorDraft = preview.text
         zipTextEditorEncoding = preview.textEncodingName
         zipTextEditorBom = preview.textByteOrderMark.copyOf()
+        zipTextEditorError = null
         showZipTextEditor = true
     }
 
@@ -1219,7 +1221,7 @@ private fun LumpForgeApp(
                 showZipSaveDialog = true
             }
         } catch (error: Exception) {
-            zipLoadError = error.localizedMessage ?: "No se pudo preparar el texto editado."
+            zipTextEditorError = error.localizedMessage ?: "No se pudo preparar el texto editado."
         }
     }
 
@@ -2495,12 +2497,17 @@ private fun LumpForgeApp(
                 entryName = editorEntry.name,
                 text = zipTextEditorDraft,
                 encodingName = zipTextEditorEncoding,
-                onTextChange = { zipTextEditorDraft = it },
+                editorError = zipTextEditorError,
+                onTextChange = {
+                    zipTextEditorDraft = it
+                    zipTextEditorError = null
+                },
                 onDismiss = {
                     showZipTextEditor = false
                     zipTextEditorEntry = null
                     zipTextEditorDraft = ""
                     zipTextEditorBom = byteArrayOf()
+                    zipTextEditorError = null
                 },
                 onSave = { queueZipTextEdit() }
             )
