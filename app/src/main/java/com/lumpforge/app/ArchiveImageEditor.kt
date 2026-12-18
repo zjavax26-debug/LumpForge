@@ -9,6 +9,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.BitSet
 
 internal data class ImageEditPoint(
     val x: Float,
@@ -423,6 +424,7 @@ internal fun floodFillPixels(
     }
 
     val maxPendingSeeds = minOf(pixels.size, MAX_FLOOD_FILL_PENDING_SEEDS)
+    val visited = BitSet(pixels.size)
     var pending = IntArray(minOf(1024, maxPendingSeeds).coerceAtLeast(1))
     var pendingCount = 0
 
@@ -445,29 +447,36 @@ internal fun floodFillPixels(
         val seedIndex = pending[--pendingCount]
         val seedY = seedIndex / width
         val seedX = seedIndex % width
-        if (!matches(pixels[seedIndex])) continue
+        if (visited.get(seedIndex) || !matches(pixels[seedIndex])) continue
 
         val rowStart = seedY * width
         var left = seedX
-        while (left > 0 && matches(pixels[rowStart + left - 1])) left--
+        while (left > 0 &&
+            !visited.get(rowStart + left - 1) &&
+            matches(pixels[rowStart + left - 1])
+        ) left--
 
         var x = left
         var spanAbove = false
         var spanBelow = false
-        while (x < width && matches(pixels[rowStart + x])) {
+        while (x < width &&
+            !visited.get(rowStart + x) &&
+            matches(pixels[rowStart + x])
+        ) {
             val index = rowStart + x
+            visited.set(index)
             pixels[index] = fillColor
             changed++
 
             if (seedY > 0) {
                 val above = index - width
-                val aboveMatches = matches(pixels[above])
+                val aboveMatches = !visited.get(above) && matches(pixels[above])
                 if (aboveMatches && !spanAbove) push(above)
                 spanAbove = aboveMatches
             }
             if (seedY < height - 1) {
                 val below = index + width
-                val belowMatches = matches(pixels[below])
+                val belowMatches = !visited.get(below) && matches(pixels[below])
                 if (belowMatches && !spanBelow) push(below)
                 spanBelow = belowMatches
             }
