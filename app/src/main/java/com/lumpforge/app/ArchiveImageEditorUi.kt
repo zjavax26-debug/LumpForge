@@ -5,7 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -148,31 +149,39 @@ internal fun ArchiveImageEditorDialog(
                                 )
                             }
 
-                            detectDragGestures(
-                                onDragStart = { start ->
-                                    activePoints = listOfNotNull(imagePoint(start))
-                                    saveError = null
-                                },
-                                onDrag = { change, _ ->
-                                    change.consume()
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val points = ArrayList<ImageEditPoint>()
+                                imagePoint(down.position)?.let(points::add)
+                                activePoints = points.toList()
+                                saveError = null
+                                down.consume()
+
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull {
+                                        it.id == down.id
+                                    } ?: break
                                     imagePoint(change.position)?.let { point ->
-                                        activePoints = activePoints + point
+                                        if (points.lastOrNull() != point) points.add(point)
+                                        activePoints = points.toList()
                                     }
-                                },
-                                onDragEnd = {
-                                    if (activePoints.isNotEmpty()) {
-                                        strokes = strokes + ImageEditStroke(
-                                            points = activePoints,
-                                            color = latestColor.toArgb(),
-                                            width = latestBrushSize,
-                                            eraser = latestEraser
-                                        )
-                                        redoStrokes = emptyList()
-                                    }
-                                    activePoints = emptyList()
-                                },
-                                onDragCancel = { activePoints = emptyList() }
-                            )
+                                    val pointerStillPressed = change.pressed
+                                    change.consume()
+                                    if (!pointerStillPressed) break
+                                }
+
+                                if (points.isNotEmpty()) {
+                                    strokes = strokes + ImageEditStroke(
+                                        points = points.toList(),
+                                        color = latestColor.toArgb(),
+                                        width = latestBrushSize,
+                                        eraser = latestEraser
+                                    )
+                                    redoStrokes = emptyList()
+                                }
+                                activePoints = emptyList()
+                            }
                         }
                 ) {
                     // A checkerboard behind a clipped image layer makes transparent
