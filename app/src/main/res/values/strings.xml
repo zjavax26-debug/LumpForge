@@ -271,4 +271,16 @@
     <string name="replace_lump" formatted="false">Replace lump</string>
     <string name="archive_wad_overwrite_note" formatted="false">When overwriting a WAD, LumpForge preserves all other lumps, their order, and any duplicates you choose to keep.</string>
     <string name="archive_saf_backup_note" formatted="false">In normal mode, a .bk copy is created next to the archive first. If writing fails, LumpForge attempts to restore the original.</string>
+    <string name="archive_preview" formatted="false">Preview</string>
+    <string name="archive_preview_select" formatted="false">Select an image or supported text file to preview.</string>
+    <string name="archive_preview_unavailable" formatted="false">Preview is not available for this file type yet.</string>
+    <string name="archive_preview_empty" formatted="false">This resource is empty.</string>
+    <string name="archive_preview_select_file" formatted="false">Select a file, not a directory.</string>
+    <string name="archive_preview_unsafe" formatted="false">Unsafe archive paths cannot be previewed.</string>
+    <string name="archive_preview_image_limit" formatted="false">Image preview is limited to 64 MB per resource.</string>
+    <string name="archive_preview_decode" formatted="false">Android could not decode this image format.</string>
+    <string name="archive_preview_memory" formatted="false">There is not enough memory to preview this image.</string>
+    <string name="archive_preview_text_error" formatted="false">This file does not appear to contain readable text.</string>
+    <string name="archive_preview_error" formatted="false">Could not generate the resource preview.</string>
+    <string name="archive_preview_truncated" formatted="false">Preview shows only the first 512 KB.</string>
 </resources>
