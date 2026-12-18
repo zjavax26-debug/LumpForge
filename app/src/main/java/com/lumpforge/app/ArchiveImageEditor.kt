@@ -31,6 +31,25 @@ internal data class ImageEditStroke(
     val tool: ImageEditTool = ImageEditTool.BRUSH
 )
 
+internal data class ImageEditBounds(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+)
+
+internal fun imageEditBounds(points: List<ImageEditPoint>): ImageEditBounds? {
+    if (points.isEmpty()) return null
+    val first = points.first()
+    val last = points.last()
+    return ImageEditBounds(
+        left = minOf(first.x, last.x),
+        top = minOf(first.y, last.y),
+        right = maxOf(first.x, last.x),
+        bottom = maxOf(first.y, last.y)
+    )
+}
+
 /**
  * View-only transform for the editor canvas. It never changes the bitmap
  * dimensions or the coordinates stored in drawing strokes.
