@@ -341,6 +341,10 @@ object LumpForgeText {
     }
 
     private fun resolveDynamic(context: Context, source: String): String {
+        if (source.startsWith("El texto contiene caracteres que no admite la codificación original (")) {
+            val encoding = source.substringAfterLast("(").substringBefore(")")
+            return "The edited text contains characters that cannot be represented using " + encoding + "."
+        }
         Regex("^(\\d+) elementos$").matchEntire(source)?.let { return "${it.groupValues[1]} items" }
         fun starts(prefix: String, english: String): String? =
             if (source.startsWith(prefix)) english + source.removePrefix(prefix) else null
