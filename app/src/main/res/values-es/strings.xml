@@ -356,4 +356,10 @@
     <string name="archive_image_selection_missing" formatted="false">No hay una selección activa.</string>
     <string name="archive_image_selection_move_missing" formatted="false">No hay contenido seleccionado para mover.</string>
     <string name="archive_image_clipboard_empty" formatted="false">El portapapeles está vacío.</string>
+    <string name="archive_image_flip_horizontal" formatted="false">Voltear H</string>
+    <string name="archive_image_flip_vertical" formatted="false">Voltear V</string>
+    <string name="archive_image_rotate_clockwise" formatted="false">Rotar ↻</string>
+    <string name="archive_image_rotate_counterclockwise" formatted="false">Rotar ↺</string>
+    <string name="archive_image_transform_bounds_error" formatted="false">La transformación no cabe dentro de los límites de la imagen.</string>
+    <string name="archive_image_transform_missing" formatted="false">No hay contenido seleccionado para transformar.</string>
 </resources>

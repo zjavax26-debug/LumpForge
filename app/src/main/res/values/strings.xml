@@ -356,4 +356,10 @@
     <string name="archive_image_selection_missing" formatted="false">No active selection.</string>
     <string name="archive_image_selection_move_missing" formatted="false">There is no selected content to move.</string>
     <string name="archive_image_clipboard_empty" formatted="false">The clipboard is empty.</string>
+    <string name="archive_image_flip_horizontal" formatted="false">Flip H</string>
+    <string name="archive_image_flip_vertical" formatted="false">Flip V</string>
+    <string name="archive_image_rotate_clockwise" formatted="false">Rotate ↻</string>
+    <string name="archive_image_rotate_counterclockwise" formatted="false">Rotate ↺</string>
+    <string name="archive_image_transform_bounds_error" formatted="false">The transformed selection does not fit within the image boundaries.</string>
+    <string name="archive_image_transform_missing" formatted="false">There is no selected content to transform.</string>
 </resources>

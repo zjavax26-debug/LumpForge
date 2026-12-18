@@ -150,6 +150,92 @@ class ArchiveImageEditorTest {
         assertTrue(ImageEditTool.CUT_SELECTION in ImageEditTool.entries)
         assertTrue(ImageEditTool.DELETE_SELECTION in ImageEditTool.entries)
         assertTrue(ImageEditTool.PASTE_SELECTION in ImageEditTool.entries)
+        assertTrue(ImageEditTool.FLIP_HORIZONTAL_SELECTION in ImageEditTool.entries)
+        assertTrue(ImageEditTool.FLIP_VERTICAL_SELECTION in ImageEditTool.entries)
+        assertTrue(ImageEditTool.ROTATE_SELECTION_CLOCKWISE in ImageEditTool.entries)
+        assertTrue(ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE in ImageEditTool.entries)
+    }
+
+    private fun transformClipboard(): ImageEditClipboard = ImageEditClipboard(
+        left = 4,
+        top = 7,
+        width = 2,
+        height = 3,
+        pixels = intArrayOf(1, 2, 3, 4, 5, 6),
+        mask = booleanArrayOf(true, false, true, true, false, true),
+        selection = ImageEditSelection(
+            points = listOf(
+                ImageEditPoint(0f, 0f),
+                ImageEditPoint(1f, 0f),
+                ImageEditPoint(1f, 2f),
+                ImageEditPoint(0f, 2f)
+            ),
+            rectangular = true
+        )
+    )
+
+    @Test
+    fun horizontalFlipMirrorsPixelsAndMaskWithoutChangingDimensions() {
+        val result = transformImageClipboard(
+            transformClipboard(),
+            ImageEditTransform.FLIP_HORIZONTAL
+        )
+        assertEquals(2, result.width)
+        assertEquals(3, result.height)
+        assertEquals(listOf(2, 1, 4, 3, 6, 5), result.pixels.toList())
+        assertEquals(listOf(false, true, true, true, true, false), result.mask.toList())
+        assertEquals(4, result.left)
+        assertEquals(7, result.top)
+    }
+
+    @Test
+    fun verticalFlipMirrorsRowsAndPreservesSelectionMask() {
+        val result = transformImageClipboard(
+            transformClipboard(),
+            ImageEditTransform.FLIP_VERTICAL
+        )
+        assertEquals(listOf(5, 6, 3, 4, 1, 2), result.pixels.toList())
+        assertEquals(listOf(false, true, true, true, true, false), result.mask.toList())
+    }
+
+    @Test
+    fun clockwiseRotationSwapsDimensionsAndRotatesPixelsAndMask() {
+        val result = transformImageClipboard(
+            transformClipboard(),
+            ImageEditTransform.ROTATE_CLOCKWISE
+        )
+        assertEquals(3, result.width)
+        assertEquals(2, result.height)
+        assertEquals(listOf(5, 3, 1, 6, 4, 2), result.pixels.toList())
+        assertEquals(listOf(false, true, true, true, true, false), result.mask.toList())
+        assertEquals(ImageEditPoint(2f, 0f), result.selection.points.first())
+        assertEquals(ImageEditPoint(0f, 1f), result.selection.points[2])
+    }
+
+    @Test
+    fun counterclockwiseRotationSwapsDimensionsAndRotatesPixelsAndMask() {
+        val result = transformImageClipboard(
+            transformClipboard(),
+            ImageEditTransform.ROTATE_COUNTERCLOCKWISE
+        )
+        assertEquals(3, result.width)
+        assertEquals(2, result.height)
+        assertEquals(listOf(2, 4, 6, 1, 3, 5), result.pixels.toList())
+        assertEquals(listOf(false, true, true, true, true, false), result.mask.toList())
+    }
+
+    @Test
+    fun transformsPreserveFullyTransparentPixelsAndTheirSelectionMask() {
+        val source = transformClipboard().copy(
+            pixels = intArrayOf(0x00000000, 2, 3, 4, 5, 6)
+        )
+        val flipped = transformImageClipboard(
+            source,
+            ImageEditTransform.FLIP_HORIZONTAL
+        )
+
+        assertEquals(0x00000000, flipped.pixels[1])
+        assertTrue(flipped.mask[1])
     }
 
     @Test

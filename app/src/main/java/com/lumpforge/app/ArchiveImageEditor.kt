@@ -65,7 +65,76 @@ internal enum class ImageEditTool {
     MOVE_SELECTION,
     CUT_SELECTION,
     DELETE_SELECTION,
-    PASTE_SELECTION
+    PASTE_SELECTION,
+    FLIP_HORIZONTAL_SELECTION,
+    FLIP_VERTICAL_SELECTION,
+    ROTATE_SELECTION_CLOCKWISE,
+    ROTATE_SELECTION_COUNTERCLOCKWISE
+}
+
+internal enum class ImageEditTransform {
+    FLIP_HORIZONTAL,
+    FLIP_VERTICAL,
+    ROTATE_CLOCKWISE,
+    ROTATE_COUNTERCLOCKWISE
+}
+
+internal fun transformImageClipboard(
+    clipboard: ImageEditClipboard,
+    transform: ImageEditTransform
+): ImageEditClipboard {
+    val sourceWidth = clipboard.width
+    val sourceHeight = clipboard.height
+    val isRotation = transform == ImageEditTransform.ROTATE_CLOCKWISE ||
+        transform == ImageEditTransform.ROTATE_COUNTERCLOCKWISE
+    val outputWidth = if (isRotation) sourceHeight else sourceWidth
+    val outputHeight = if (isRotation) sourceWidth else sourceHeight
+
+    val outputPixels = IntArray(outputWidth * outputHeight)
+    val outputMask = BooleanArray(outputPixels.size)
+
+    fun destination(x: Int, y: Int): Pair<Int, Int> = when (transform) {
+        ImageEditTransform.FLIP_HORIZONTAL -> sourceWidth - 1 - x to y
+        ImageEditTransform.FLIP_VERTICAL -> x to sourceHeight - 1 - y
+        ImageEditTransform.ROTATE_CLOCKWISE -> sourceHeight - 1 - y to x
+        ImageEditTransform.ROTATE_COUNTERCLOCKWISE -> y to sourceWidth - 1 - x
+    }
+
+    for (y in 0 until sourceHeight) {
+        for (x in 0 until sourceWidth) {
+            val (newX, newY) = destination(x, y)
+            val sourceIndex = y * sourceWidth + x
+            val targetIndex = newY * outputWidth + newX
+            outputPixels[targetIndex] = clipboard.pixels[sourceIndex]
+            outputMask[targetIndex] = clipboard.mask[sourceIndex]
+        }
+    }
+
+    val transformedSelection = clipboard.selection.copy(
+        points = clipboard.selection.points.map { point ->
+            val mapped = when (transform) {
+                ImageEditTransform.FLIP_HORIZONTAL ->
+                    ImageEditPoint(sourceWidth - 1f - point.x, point.y)
+                ImageEditTransform.FLIP_VERTICAL ->
+                    ImageEditPoint(point.x, sourceHeight - 1f - point.y)
+                ImageEditTransform.ROTATE_CLOCKWISE ->
+                    ImageEditPoint(sourceHeight - 1f - point.y, point.x)
+                ImageEditTransform.ROTATE_COUNTERCLOCKWISE ->
+                    ImageEditPoint(point.y, sourceWidth - 1f - point.x)
+            }
+            mapped
+        }
+    )
+
+    return ImageEditClipboard(
+        left = clipboard.left,
+        top = clipboard.top,
+        width = outputWidth,
+        height = outputHeight,
+        pixels = outputPixels,
+        mask = outputMask,
+        selection = transformedSelection
+    )
 }
 
 internal data class ImageEditStroke(
@@ -527,6 +596,19 @@ internal object ArchiveImageEditor {
                 }
                 return pasteClipboard(target, clipboard, stroke.offsetX, stroke.offsetY)
             }
+            ImageEditTool.FLIP_HORIZONTAL_SELECTION,
+            ImageEditTool.FLIP_VERTICAL_SELECTION,
+            ImageEditTool.ROTATE_SELECTION_CLOCKWISE,
+            ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE -> {
+                val selection = requireNotNull(stroke.selection) {
+                    "No hay una selección activa."
+                }
+                val clipboard = requireNotNull(stroke.clipboard) {
+                    "No hay contenido seleccionado para transformar."
+                }
+                clearSelection(target, selection)
+                return pasteClipboard(target, clipboard, stroke.offsetX, stroke.offsetY)
+            }
             else -> Unit
         }
 
@@ -633,7 +715,11 @@ internal object ArchiveImageEditor {
             ImageEditTool.MOVE_SELECTION,
             ImageEditTool.CUT_SELECTION,
             ImageEditTool.DELETE_SELECTION,
-            ImageEditTool.PASTE_SELECTION -> Unit
+            ImageEditTool.PASTE_SELECTION,
+            ImageEditTool.FLIP_HORIZONTAL_SELECTION,
+            ImageEditTool.FLIP_VERTICAL_SELECTION,
+            ImageEditTool.ROTATE_SELECTION_CLOCKWISE,
+            ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE -> Unit
         }
         return 0
     }

@@ -228,13 +228,55 @@ internal fun ArchiveImageEditorDialog(
         coroutineScope.launch {
             try {
                 val result = withContext(Dispatchers.Default) {
-                    val copied = if (
+                    val isTransform = tool in setOf(
+                        ImageEditTool.FLIP_HORIZONTAL_SELECTION,
+                        ImageEditTool.FLIP_VERTICAL_SELECTION,
+                        ImageEditTool.ROTATE_SELECTION_CLOCKWISE,
+                        ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE
+                    )
+                    val sourceClipboard = if (
                         tool == ImageEditTool.CUT_SELECTION ||
-                        tool == ImageEditTool.MOVE_SELECTION
+                        tool == ImageEditTool.MOVE_SELECTION ||
+                        isTransform
                     ) {
                         ArchiveImageEditor.captureSelection(source, selected)
                     } else {
                         null
+                    }
+                    val transformedClipboard = if (isTransform) {
+                        val transform = when (tool) {
+                            ImageEditTool.FLIP_HORIZONTAL_SELECTION -> ImageEditTransform.FLIP_HORIZONTAL
+                            ImageEditTool.FLIP_VERTICAL_SELECTION -> ImageEditTransform.FLIP_VERTICAL
+                            ImageEditTool.ROTATE_SELECTION_CLOCKWISE -> ImageEditTransform.ROTATE_CLOCKWISE
+                            ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE -> ImageEditTransform.ROTATE_COUNTERCLOCKWISE
+                            else -> error("Unsupported selection transform")
+                        }
+                        transformImageClipboard(
+                            requireNotNull(sourceClipboard) {
+                                "No hay contenido seleccionado para transformar."
+                            },
+                            transform
+                        )
+                    } else {
+                        null
+                    }
+                    val preparedClipboard = transformedClipboard ?: sourceClipboard
+                    val destination = if (transformedClipboard != null) {
+                        require(
+                            transformedClipboard.width <= source.width &&
+                                transformedClipboard.height <= source.height
+                        ) { "La transformación no cabe dentro de los límites de la imagen." }
+                        val left = (
+                            requireNotNull(sourceClipboard).left +
+                                (sourceClipboard.width - transformedClipboard.width) / 2f
+                            ).roundToInt().coerceIn(0, source.width - transformedClipboard.width)
+                        val top = (
+                            requireNotNull(sourceClipboard).top +
+                                (sourceClipboard.height - transformedClipboard.height) / 2f
+                            ).roundToInt().coerceIn(0, source.height - transformedClipboard.height)
+                        left to top
+                    } else {
+                        offsetX to offsetY
                     }
                     val operation = ImageEditStroke(
                         points = emptyList(),
@@ -242,13 +284,17 @@ internal fun ArchiveImageEditorDialog(
                         width = brushSize,
                         tool = tool,
                         selection = selected,
-                        clipboard = copied,
-                        offsetX = offsetX,
-                        offsetY = offsetY,
+                        clipboard = preparedClipboard,
+                        offsetX = destination.first,
+                        offsetY = destination.second,
                         selectionBefore = selected
                     )
                     ArchiveImageEditor.applyStroke(source, operation)
-                    operation to copied
+                    val clipboardToStore = if (
+                        tool == ImageEditTool.CUT_SELECTION ||
+                        tool == ImageEditTool.MOVE_SELECTION
+                    ) sourceClipboard else null
+                    Triple(operation, clipboardToStore, preparedClipboard)
                 }
                 previewRevision++
                 strokes = strokes + result.first
@@ -257,6 +303,16 @@ internal fun ArchiveImageEditorDialog(
                 when (tool) {
                     ImageEditTool.MOVE_SELECTION -> {
                         selection = translateImageSelection(selected, offsetX, offsetY)
+                    }
+                    ImageEditTool.FLIP_HORIZONTAL_SELECTION,
+                    ImageEditTool.FLIP_VERTICAL_SELECTION,
+                    ImageEditTool.ROTATE_SELECTION_CLOCKWISE,
+                    ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE -> {
+                        selection = translateImageSelection(
+                            requireNotNull(result.third).selection,
+                            result.first.offsetX,
+                            result.first.offsetY
+                        )
                     }
                     ImageEditTool.CUT_SELECTION,
                     ImageEditTool.DELETE_SELECTION -> selection = null
@@ -780,6 +836,10 @@ internal fun ArchiveImageEditorDialog(
                             ImageEditTool.CUT_SELECTION -> "Cortar selección"
                             ImageEditTool.DELETE_SELECTION -> "Eliminar selección"
                             ImageEditTool.PASTE_SELECTION -> "Pegar activo: toca la posición de destino."
+                            ImageEditTool.FLIP_HORIZONTAL_SELECTION -> "Voltear horizontalmente"
+                            ImageEditTool.FLIP_VERTICAL_SELECTION -> "Voltear verticalmente"
+                            ImageEditTool.ROTATE_SELECTION_CLOCKWISE -> "Rotar 90° a la derecha"
+                            ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE -> "Rotar 90° a la izquierda"
                         }
                     ),
                     style = MaterialTheme.typography.labelSmall,
@@ -818,6 +878,26 @@ internal fun ArchiveImageEditorDialog(
                                 },
                                 modifier = Modifier.height(36.dp)
                             ) { Text(lfText("Mover selección")) }
+                            OutlinedButton(
+                                enabled = !operationInProgress,
+                                onClick = { commitSelectionOperation(ImageEditTool.FLIP_HORIZONTAL_SELECTION) },
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(lfText("Voltear H")) }
+                            OutlinedButton(
+                                enabled = !operationInProgress,
+                                onClick = { commitSelectionOperation(ImageEditTool.FLIP_VERTICAL_SELECTION) },
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(lfText("Voltear V")) }
+                            OutlinedButton(
+                                enabled = !operationInProgress,
+                                onClick = { commitSelectionOperation(ImageEditTool.ROTATE_SELECTION_CLOCKWISE) },
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(lfText("Rotar ↻")) }
+                            OutlinedButton(
+                                enabled = !operationInProgress,
+                                onClick = { commitSelectionOperation(ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE) },
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(lfText("Rotar ↺")) }
                             OutlinedButton(
                                 enabled = !operationInProgress,
                                 onClick = {
@@ -919,7 +999,11 @@ internal fun ArchiveImageEditorDialog(
                                 ImageEditTool.MOVE_SELECTION,
                                 ImageEditTool.CUT_SELECTION,
                                 ImageEditTool.DELETE_SELECTION,
-                                ImageEditTool.PASTE_SELECTION -> undone.selectionBefore
+                                ImageEditTool.PASTE_SELECTION,
+                                ImageEditTool.FLIP_HORIZONTAL_SELECTION,
+                                ImageEditTool.FLIP_VERTICAL_SELECTION,
+                                ImageEditTool.ROTATE_SELECTION_CLOCKWISE,
+                                ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE -> undone.selectionBefore
                                 else -> selection
                             }
                             rebuildHistory(
@@ -940,7 +1024,11 @@ internal fun ArchiveImageEditorDialog(
                                 }
                                 ImageEditTool.CUT_SELECTION,
                                 ImageEditTool.DELETE_SELECTION -> null
-                                ImageEditTool.PASTE_SELECTION -> redone.clipboard?.selection?.let {
+                                ImageEditTool.PASTE_SELECTION,
+                                ImageEditTool.FLIP_HORIZONTAL_SELECTION,
+                                ImageEditTool.FLIP_VERTICAL_SELECTION,
+                                ImageEditTool.ROTATE_SELECTION_CLOCKWISE,
+                                ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE -> redone.clipboard?.selection?.let {
                                     translateImageSelection(it, redone.offsetX, redone.offsetY)
                                 }
                                 else -> selection
@@ -1095,7 +1183,11 @@ private fun DrawScope.drawImageStroke(stroke: ImageEditStroke) {
         ImageEditTool.MOVE_SELECTION,
         ImageEditTool.CUT_SELECTION,
         ImageEditTool.DELETE_SELECTION,
-        ImageEditTool.PASTE_SELECTION -> Unit
+        ImageEditTool.PASTE_SELECTION,
+        ImageEditTool.FLIP_HORIZONTAL_SELECTION,
+        ImageEditTool.FLIP_VERTICAL_SELECTION,
+        ImageEditTool.ROTATE_SELECTION_CLOCKWISE,
+        ImageEditTool.ROTATE_SELECTION_COUNTERCLOCKWISE -> Unit
     }
 }
 
