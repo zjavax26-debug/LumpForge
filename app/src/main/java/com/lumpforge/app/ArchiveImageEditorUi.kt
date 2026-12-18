@@ -139,15 +139,17 @@ internal fun ArchiveImageEditorDialog(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .onSizeChanged { viewportSize = it }
                         .pointerInput(bitmap, brushSize, eraserMode, selectedColor) {
-                            fun imagePoint(position: Offset): ImageEditPoint? =
-                                latestViewportTransform.toImagePoint(
-                                    viewportX = position.x,
-                                    viewportY = position.y,
-                                    viewportWidth = size.width.toFloat(),
-                                    viewportHeight = size.height.toFloat(),
-                                    imageWidth = bitmap.width,
-                                    imageHeight = bitmap.height
-                                )
+                            fun imagePoint(
+                                position: Offset,
+                                transform: ImageViewportTransform
+                            ): ImageEditPoint? = transform.toImagePoint(
+                                viewportX = position.x,
+                                viewportY = position.y,
+                                viewportWidth = size.width.toFloat(),
+                                viewportHeight = size.height.toFloat(),
+                                imageWidth = bitmap.width,
+                                imageHeight = bitmap.height
+                            )
 
                             fun centroid(
                                 changes: List<PointerInputChange>,
@@ -179,8 +181,9 @@ internal fun ArchiveImageEditorDialog(
 
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
+                                var workingTransform = latestViewportTransform
                                 val points = ArrayList<ImageEditPoint>()
-                                imagePoint(down.position)?.let(points::add)
+                                imagePoint(down.position, workingTransform)?.let(points::add)
                                 activePoints = points.toList()
                                 saveError = null
                                 down.consume()
@@ -202,7 +205,7 @@ internal fun ArchiveImageEditorDialog(
                                         } else {
                                             1f
                                         }
-                                        viewportTransform = latestViewportTransform.zoomAround(
+                                        workingTransform = workingTransform.zoomAround(
                                             zoomFactor = scaleChange,
                                             previousCentroidX = before.x,
                                             previousCentroidY = before.y,
@@ -213,12 +216,13 @@ internal fun ArchiveImageEditorDialog(
                                             imageWidth = bitmap.width,
                                             imageHeight = bitmap.height
                                         )
+                                        viewportTransform = workingTransform
                                         pressed.forEach { it.consume() }
                                     } else if (transforming) {
                                         if (pressed.isEmpty()) break
                                         val pointer = pressed.first()
                                         val delta = pointer.position - pointer.previousPosition
-                                        viewportTransform = latestViewportTransform.panBy(
+                                        workingTransform = workingTransform.panBy(
                                             deltaX = delta.x,
                                             deltaY = delta.y,
                                             viewportWidth = size.width.toFloat(),
@@ -226,11 +230,12 @@ internal fun ArchiveImageEditorDialog(
                                             imageWidth = bitmap.width,
                                             imageHeight = bitmap.height
                                         )
+                                        viewportTransform = workingTransform
                                         pointer.consume()
                                     } else {
                                         val pointer = event.changes.firstOrNull { it.id == down.id }
                                             ?: break
-                                        imagePoint(pointer.position)?.let { point ->
+                                        imagePoint(pointer.position, workingTransform)?.let { point ->
                                             if (points.lastOrNull() != point) points.add(point)
                                             activePoints = points.toList()
                                         }
