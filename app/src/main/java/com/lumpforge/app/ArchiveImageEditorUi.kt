@@ -91,6 +91,9 @@ internal fun ArchiveImageEditorDialog(
     var selectedTool by remember { mutableStateOf(ImageEditTool.BRUSH) }
     var brushSize by remember { mutableStateOf(6f) }
     var fillTolerance by remember { mutableStateOf(0f) }
+    var selection by remember(bitmap) { mutableStateOf<ImageEditSelection?>(null) }
+    var clipboard by remember(bitmap) { mutableStateOf<ImageEditClipboard?>(null) }
+    var selectionDragOffset by remember(bitmap) { mutableStateOf(Offset.Zero) }
     var viewportTransform by remember(bitmap) { mutableStateOf(ImageViewportTransform()) }
     var pixelGridVisible by remember(bitmap) { mutableStateOf(false) }
     var viewportSize by remember(bitmap) { mutableStateOf(IntSize.Zero) }
@@ -99,6 +102,8 @@ internal fun ArchiveImageEditorDialog(
     val latestTool by rememberUpdatedState(selectedTool)
     val latestBrushSize by rememberUpdatedState(brushSize)
     val latestFillTolerance by rememberUpdatedState(fillTolerance)
+    val latestSelection by rememberUpdatedState(selection)
+    val latestClipboard by rememberUpdatedState(clipboard)
     val latestViewportTransform by rememberUpdatedState(viewportTransform)
     val canvasBackground = MaterialTheme.colorScheme.surfaceVariant
     val palette = listOf(
@@ -127,10 +132,11 @@ internal fun ArchiveImageEditorDialog(
         operationInProgress = true
         coroutineScope.launch {
             try {
-                if (operation.tool == ImageEditTool.FILL) {
+                if (operation.tool == ImageEditTool.FILL ||
+                    operation.tool == ImageEditTool.PASTE_SELECTION
+                ) {
                     val changedPixels = withContext(Dispatchers.Default) {
-                        // The active preview is already a private bitmap copy. Flood fill
-                        // works in a pixel buffer and writes it back only after success.
+                        // These operations mutate only the editor's private preview bitmap.
                         ArchiveImageEditor.applyStroke(source, operation)
                     }
                     if (changedPixels > 0) {
@@ -165,7 +171,8 @@ internal fun ArchiveImageEditorDialog(
 
     fun rebuildHistory(
         nextStrokes: List<ImageEditStroke>,
-        nextRedoStrokes: List<ImageEditStroke>
+        nextRedoStrokes: List<ImageEditStroke>,
+        nextSelection: ImageEditSelection? = selection
     ) {
         if (operationInProgress) return
         operationInProgress = true
@@ -177,10 +184,88 @@ internal fun ArchiveImageEditorDialog(
                 renderedBitmap = rebuilt
                 strokes = nextStrokes
                 redoStrokes = nextRedoStrokes
+                selection = nextSelection
                 activePoints = emptyList()
+                selectionDragOffset = Offset.Zero
                 saveError = null
             } catch (error: Exception) {
                 saveError = error.localizedMessage ?: "No se pudo reconstruir el historial de edición."
+            } finally {
+                operationInProgress = false
+            }
+        }
+    }
+
+    fun copyActiveSelection() {
+        val selected = selection ?: return
+        if (operationInProgress) return
+        val source = renderedBitmap
+        operationInProgress = true
+        coroutineScope.launch {
+            try {
+                val copied = withContext(Dispatchers.Default) {
+                    ArchiveImageEditor.captureSelection(source, selected)
+                }
+                clipboard = copied
+                saveError = null
+            } catch (error: Exception) {
+                saveError = error.localizedMessage ?: "No se pudo copiar la selección."
+            } finally {
+                operationInProgress = false
+            }
+        }
+    }
+
+    fun commitSelectionOperation(
+        tool: ImageEditTool,
+        offsetX: Int = 0,
+        offsetY: Int = 0
+    ) {
+        val selected = selection ?: return
+        if (operationInProgress) return
+        val source = renderedBitmap
+        operationInProgress = true
+        coroutineScope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    val copied = if (
+                        tool == ImageEditTool.CUT_SELECTION ||
+                        tool == ImageEditTool.MOVE_SELECTION
+                    ) {
+                        ArchiveImageEditor.captureSelection(source, selected)
+                    } else {
+                        null
+                    }
+                    val operation = ImageEditStroke(
+                        points = emptyList(),
+                        color = selectedColor.toArgb(),
+                        width = brushSize,
+                        tool = tool,
+                        selection = selected,
+                        clipboard = copied,
+                        offsetX = offsetX,
+                        offsetY = offsetY,
+                        selectionBefore = selected
+                    )
+                    ArchiveImageEditor.applyStroke(source, operation)
+                    operation to copied
+                }
+                previewRevision++
+                strokes = strokes + result.first
+                redoStrokes = emptyList()
+                if (result.second != null) clipboard = result.second
+                when (tool) {
+                    ImageEditTool.MOVE_SELECTION -> {
+                        selection = translateImageSelection(selected, offsetX, offsetY)
+                    }
+                    ImageEditTool.CUT_SELECTION,
+                    ImageEditTool.DELETE_SELECTION -> selection = null
+                    else -> Unit
+                }
+                selectionDragOffset = Offset.Zero
+                saveError = null
+            } catch (error: Exception) {
+                saveError = error.localizedMessage ?: "No se pudo aplicar la operación de selección."
             } finally {
                 operationInProgress = false
             }
@@ -291,6 +376,7 @@ internal fun ArchiveImageEditorDialog(
                                     if (pressed.size >= 2) {
                                         transforming = true
                                         activePoints = emptyList()
+                                        selectionDragOffset = Offset.Zero
                                         val before = centroid(pressed, useCurrent = false)
                                         val after = centroid(pressed, useCurrent = true)
                                         val beforeRadius = meanRadius(pressed, before, useCurrent = false)
@@ -334,8 +420,22 @@ internal fun ArchiveImageEditorDialog(
                                             when (latestTool) {
                                                 ImageEditTool.LINE,
                                                 ImageEditTool.RECTANGLE,
-                                                ImageEditTool.ELLIPSE -> {
+                                                ImageEditTool.ELLIPSE,
+                                                ImageEditTool.SELECT_RECTANGLE,
+                                                ImageEditTool.MOVE_SELECTION -> {
                                                     activePoints = listOfNotNull(points.firstOrNull(), point)
+                                                    if (latestTool == ImageEditTool.MOVE_SELECTION) {
+                                                        val start = points.firstOrNull()
+                                                        if (start != null) {
+                                                            selectionDragOffset = Offset(
+                                                                point.x - start.x,
+                                                                point.y - start.y
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                ImageEditTool.PASTE_SELECTION -> {
+                                                    activePoints = emptyList()
                                                 }
                                                 else -> {
                                                     if (points.lastOrNull() != point) points.add(point)
@@ -350,32 +450,93 @@ internal fun ArchiveImageEditorDialog(
                                 }
 
                                 if (!transforming && points.isNotEmpty()) {
-                                    if (latestTool == ImageEditTool.EYEDROPPER) {
-                                        val sample = points.last()
-                                        val x = sample.x.toInt().coerceIn(0, renderedBitmap.width - 1)
-                                        val y = sample.y.toInt().coerceIn(0, renderedBitmap.height - 1)
-                                        selectedColor = Color(renderedBitmap.getPixel(x, y))
-                                        selectedTool = ImageEditTool.BRUSH
-                                    } else {
-                                        val shapeTool = latestTool in setOf(
-                                            ImageEditTool.LINE,
-                                            ImageEditTool.RECTANGLE,
-                                            ImageEditTool.ELLIPSE
-                                        )
-                                        val finalPoints = if (shapeTool && activePoints.size == 2) {
-                                            activePoints
-                                        } else {
-                                            points.toList()
+                                    when (latestTool) {
+                                        ImageEditTool.EYEDROPPER -> {
+                                            val sample = points.last()
+                                            val x = sample.x.toInt().coerceIn(0, renderedBitmap.width - 1)
+                                            val y = sample.y.toInt().coerceIn(0, renderedBitmap.height - 1)
+                                            selectedColor = Color(renderedBitmap.getPixel(x, y))
+                                            selectedTool = ImageEditTool.BRUSH
                                         }
-                                        commitOperation(
-                                            ImageEditStroke(
-                                                points = finalPoints,
-                                                color = latestColor.toArgb(),
-                                                width = latestBrushSize,
-                                                tool = latestTool,
-                                                tolerance = latestFillTolerance.roundToInt()
+                                        ImageEditTool.SELECT_RECTANGLE -> {
+                                            val draft = activePoints
+                                            if (draft.isNotEmpty()) selection = rectangleImageSelection(draft.first(), draft.last())
+                                            selectionDragOffset = Offset.Zero
+                                            saveError = null
+                                        }
+                                        ImageEditTool.SELECT_FREE -> {
+                                            if (points.size >= 3) {
+                                                selection = ImageEditSelection(points.toList(), rectangular = false)
+                                                saveError = null
+                                            } else {
+                                                saveError = "La selección libre necesita al menos tres puntos."
+                                            }
+                                        }
+                                        ImageEditTool.MOVE_SELECTION -> {
+                                            val selected = latestSelection
+                                            if (selected != null) {
+                                                val draft = activePoints.ifEmpty { points }
+                                                val dx = (draft.last().x - draft.first().x).roundToInt()
+                                                val dy = (draft.last().y - draft.first().y).roundToInt()
+                                                val (safeX, safeY) = clampImageSelectionOffset(
+                                                    selected, dx, dy, bitmap.width, bitmap.height
+                                                )
+                                                if (safeX != 0 || safeY != 0) {
+                                                    commitSelectionOperation(
+                                                        ImageEditTool.MOVE_SELECTION,
+                                                        safeX,
+                                                        safeY
+                                                    )
+                                                }
+                                            } else {
+                                                saveError = "Primero crea una selección."
+                                            }
+                                            selectionDragOffset = Offset.Zero
+                                        }
+                                        ImageEditTool.PASTE_SELECTION -> {
+                                            val copied = latestClipboard
+                                            if (copied != null) {
+                                                val x = floor(points.first().x).toInt()
+                                                val y = floor(points.first().y).toInt()
+                                                commitOperation(
+                                                    ImageEditStroke(
+                                                        points = emptyList(),
+                                                        color = latestColor.toArgb(),
+                                                        width = latestBrushSize,
+                                                        tool = ImageEditTool.PASTE_SELECTION,
+                                                        clipboard = copied,
+                                                        offsetX = x,
+                                                        offsetY = y,
+                                                        selectionBefore = latestSelection
+                                                    )
+                                                )
+                                                selection = translateImageSelection(copied.selection, x, y)
+                                            } else {
+                                                saveError = "El portapapeles está vacío."
+                                            }
+                                            selectedTool = ImageEditTool.BRUSH
+                                        }
+                                        else -> {
+                                            val shapeTool = latestTool in setOf(
+                                                ImageEditTool.LINE,
+                                                ImageEditTool.RECTANGLE,
+                                                ImageEditTool.ELLIPSE
                                             )
-                                        )
+                                            val finalPoints = if (shapeTool && activePoints.size == 2) {
+                                                activePoints
+                                            } else {
+                                                points.toList()
+                                            }
+                                            commitOperation(
+                                                ImageEditStroke(
+                                                    points = finalPoints,
+                                                    color = latestColor.toArgb(),
+                                                    width = latestBrushSize,
+                                                    tool = latestTool,
+                                                    tolerance = latestFillTolerance.roundToInt()
+                                                )
+                                            )
+                                        }
                                     }
                                 }
                                 activePoints = emptyList()
@@ -438,19 +599,44 @@ internal fun ArchiveImageEditorDialog(
                         scale(pixelScale, pixelScale, pivot = Offset.Zero)
                     }) {
                         drawImage(imageBitmap, dstSize = IntSize(renderedBitmap.width, renderedBitmap.height))
-                        activePoints.takeIf {
-                            it.isNotEmpty() && selectedTool !in setOf(
-                                ImageEditTool.FILL,
-                                ImageEditTool.EYEDROPPER
-                            )
-                        }?.let {
-                            drawImageStroke(
-                                ImageEditStroke(
-                                    points = it,
-                                    color = selectedColor.toArgb(),
-                                    width = brushSize,
-                                    tool = selectedTool
+                        when (selectedTool) {
+                            ImageEditTool.SELECT_RECTANGLE -> {
+                                if (activePoints.size >= 2) {
+                                    drawImageSelection(
+                                        rectangleImageSelection(activePoints.first(), activePoints.last())
+                                    )
+                                }
+                            }
+                            ImageEditTool.SELECT_FREE -> {
+                                if (activePoints.size >= 3) {
+                                    drawImageSelection(
+                                        ImageEditSelection(activePoints, rectangular = false)
+                                    )
+                                }
+                            }
+                            ImageEditTool.MOVE_SELECTION,
+                            ImageEditTool.PASTE_SELECTION -> Unit
+                            else -> activePoints.takeIf {
+                                it.isNotEmpty() && selectedTool !in setOf(
+                                    ImageEditTool.FILL,
+                                    ImageEditTool.EYEDROPPER
                                 )
+                            }?.let {
+                                drawImageStroke(
+                                    ImageEditStroke(
+                                        points = it,
+                                        color = selectedColor.toArgb(),
+                                        width = brushSize,
+                                        tool = selectedTool
+                                    )
+                                )
+                            }
+                        }
+                        selection?.let { currentSelection ->
+                            drawImageSelection(
+                                currentSelection,
+                                if (selectedTool == ImageEditTool.MOVE_SELECTION) selectionDragOffset.x else 0f,
+                                if (selectedTool == ImageEditTool.MOVE_SELECTION) selectionDragOffset.y else 0f
                             )
                         }
 
@@ -556,7 +742,9 @@ internal fun ArchiveImageEditorDialog(
                         ImageEditTool.ELLIPSE to "Elipse",
                         ImageEditTool.ERASER to "Borrador",
                         ImageEditTool.FILL to "Bote de pintura",
-                        ImageEditTool.EYEDROPPER to "Cuentagotas"
+                        ImageEditTool.EYEDROPPER to "Cuentagotas",
+                        ImageEditTool.SELECT_RECTANGLE to "Selección rectangular",
+                        ImageEditTool.SELECT_FREE to "Selección libre"
                     )
                     tools.forEach { (tool, label) ->
                         OutlinedButton(
@@ -586,11 +774,69 @@ internal fun ArchiveImageEditorDialog(
                             ImageEditTool.ELLIPSE -> "Elipse activa"
                             ImageEditTool.FILL -> "Bote de pintura activo"
                             ImageEditTool.EYEDROPPER -> "Cuentagotas activo: toca un píxel de la imagen visible."
+                            ImageEditTool.SELECT_RECTANGLE -> "Selección rectangular activa: arrastra sobre el área."
+                            ImageEditTool.SELECT_FREE -> "Selección libre activa: rodea el área con el dedo."
+                            ImageEditTool.MOVE_SELECTION -> "Mover selección activo: arrastra para desplazar los píxeles."
+                            ImageEditTool.CUT_SELECTION -> "Cortar selección"
+                            ImageEditTool.DELETE_SELECTION -> "Eliminar selección"
+                            ImageEditTool.PASTE_SELECTION -> "Pegar activo: toca la posición de destino."
                         }
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
+
+                if (selection != null || clipboard != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (selection != null) {
+                            OutlinedButton(
+                                enabled = !operationInProgress,
+                                onClick = { copyActiveSelection() },
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(lfText("Copiar")) }
+                            OutlinedButton(
+                                enabled = !operationInProgress,
+                                onClick = { commitSelectionOperation(ImageEditTool.CUT_SELECTION) },
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(lfText("Cortar")) }
+                            OutlinedButton(
+                                enabled = !operationInProgress,
+                                onClick = { commitSelectionOperation(ImageEditTool.DELETE_SELECTION) },
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(lfText("Eliminar")) }
+                            OutlinedButton(
+                                enabled = !operationInProgress,
+                                onClick = {
+                                    selectedTool = ImageEditTool.MOVE_SELECTION
+                                    selectionDragOffset = Offset.Zero
+                                },
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(lfText("Mover selección")) }
+                            OutlinedButton(
+                                enabled = !operationInProgress,
+                                onClick = {
+                                    selection = null
+                                    selectionDragOffset = Offset.Zero
+                                    if (selectedTool == ImageEditTool.MOVE_SELECTION) {
+                                        selectedTool = ImageEditTool.BRUSH
+                                    }
+                                },
+                                modifier = Modifier.height(36.dp)
+                            ) { Text(lfText("Deseleccionar")) }
+                        }
+                        OutlinedButton(
+                            enabled = clipboard != null && !operationInProgress,
+                            onClick = { selectedTool = ImageEditTool.PASTE_SELECTION },
+                            modifier = Modifier.height(36.dp)
+                        ) { Text(lfText("Pegar")) }
+                    }
+                }
 
                 if (selectedTool == ImageEditTool.FILL) {
                     Text(
@@ -639,7 +885,13 @@ internal fun ArchiveImageEditorDialog(
                     }
                 }
 
-                if (selectedTool != ImageEditTool.FILL) {
+                if (selectedTool !in setOf(
+                        ImageEditTool.FILL,
+                        ImageEditTool.SELECT_RECTANGLE,
+                        ImageEditTool.SELECT_FREE,
+                        ImageEditTool.MOVE_SELECTION,
+                        ImageEditTool.PASTE_SELECTION
+                    )) {
                     Text(
                         lfText("Tamaño del pincel") + ": " + brushSize.toInt() + " px",
                         style = MaterialTheme.typography.labelSmall
@@ -662,9 +914,18 @@ internal fun ArchiveImageEditorDialog(
                     OutlinedButton(
                         enabled = strokes.isNotEmpty() && !operationInProgress,
                         onClick = {
+                            val undone = strokes.last()
+                            val restoredSelection = when (undone.tool) {
+                                ImageEditTool.MOVE_SELECTION,
+                                ImageEditTool.CUT_SELECTION,
+                                ImageEditTool.DELETE_SELECTION,
+                                ImageEditTool.PASTE_SELECTION -> undone.selectionBefore
+                                else -> selection
+                            }
                             rebuildHistory(
                                 nextStrokes = strokes.dropLast(1),
-                                nextRedoStrokes = redoStrokes + strokes.last()
+                                nextRedoStrokes = redoStrokes + undone,
+                                nextSelection = restoredSelection
                             )
                         },
                         modifier = Modifier.weight(1f)
@@ -672,9 +933,22 @@ internal fun ArchiveImageEditorDialog(
                     OutlinedButton(
                         enabled = redoStrokes.isNotEmpty() && !operationInProgress,
                         onClick = {
+                            val redone = redoStrokes.last()
+                            val restoredSelection = when (redone.tool) {
+                                ImageEditTool.MOVE_SELECTION -> redone.selection?.let {
+                                    translateImageSelection(it, redone.offsetX, redone.offsetY)
+                                }
+                                ImageEditTool.CUT_SELECTION,
+                                ImageEditTool.DELETE_SELECTION -> null
+                                ImageEditTool.PASTE_SELECTION -> redone.clipboard?.selection?.let {
+                                    translateImageSelection(it, redone.offsetX, redone.offsetY)
+                                }
+                                else -> selection
+                            }
                             rebuildHistory(
-                                nextStrokes = strokes + redoStrokes.last(),
-                                nextRedoStrokes = redoStrokes.dropLast(1)
+                                nextStrokes = strokes + redone,
+                                nextRedoStrokes = redoStrokes.dropLast(1),
+                                nextSelection = restoredSelection
                             )
                         },
                         modifier = Modifier.weight(1f)
@@ -684,7 +958,8 @@ internal fun ArchiveImageEditorDialog(
                         onClick = {
                             rebuildHistory(
                                 nextStrokes = emptyList(),
-                                nextRedoStrokes = redoStrokes + strokes
+                                nextRedoStrokes = redoStrokes + strokes,
+                                nextSelection = null
                             )
                         },
                         modifier = Modifier.weight(1f)
@@ -813,6 +1088,38 @@ private fun DrawScope.drawImageStroke(stroke: ImageEditStroke) {
                 blendMode = blend
             )
         }
-        ImageEditTool.EYEDROPPER, ImageEditTool.FILL -> Unit
+        ImageEditTool.EYEDROPPER,
+        ImageEditTool.FILL,
+        ImageEditTool.SELECT_RECTANGLE,
+        ImageEditTool.SELECT_FREE,
+        ImageEditTool.MOVE_SELECTION,
+        ImageEditTool.CUT_SELECTION,
+        ImageEditTool.DELETE_SELECTION,
+        ImageEditTool.PASTE_SELECTION -> Unit
     }
+}
+
+private fun DrawScope.drawImageSelection(
+    selection: ImageEditSelection,
+    offsetX: Float = 0f,
+    offsetY: Float = 0f
+) {
+    if (selection.points.isEmpty()) return
+    val path = Path().apply {
+        moveTo(selection.points.first().x + offsetX, selection.points.first().y + offsetY)
+        selection.points.drop(1).forEach { point ->
+            lineTo(point.x + offsetX, point.y + offsetY)
+        }
+        close()
+    }
+    drawPath(
+        path = path,
+        color = Color.Black.copy(alpha = 0.9f),
+        style = Stroke(width = 2.5f)
+    )
+    drawPath(
+        path = path,
+        color = Color.White,
+        style = Stroke(width = 1f)
+    )
 }

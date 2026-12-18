@@ -332,4 +332,28 @@
     <string name="archive_image_apply_memory" formatted="false">No hay memoria suficiente para aplicar el cambio.</string>
     <string name="archive_image_saving" formatted="false">Guardando PNG…</string>
     <string name="archive_image_fill_pixel_limit" formatted="false">El bote de pintura está limitado a imágenes de 8 megapíxeles para proteger la memoria.</string>
+    <string name="archive_image_select_rectangle" formatted="false">Selección rectangular</string>
+    <string name="archive_image_select_free" formatted="false">Selección libre</string>
+    <string name="archive_image_select_rectangle_active" formatted="false">Selección rectangular activa: arrastra sobre el área.</string>
+    <string name="archive_image_select_free_active" formatted="false">Selección libre activa: rodea el área con el dedo.</string>
+    <string name="archive_image_move_selection" formatted="false">Mover selección</string>
+    <string name="archive_image_move_selection_active" formatted="false">Mover selección: arrastra para desplazar los píxeles.</string>
+    <string name="archive_image_copy" formatted="false">Copiar</string>
+    <string name="archive_image_cut" formatted="false">Cortar</string>
+    <string name="archive_image_delete" formatted="false">Eliminar</string>
+    <string name="archive_image_paste" formatted="false">Pegar</string>
+    <string name="archive_image_paste_active" formatted="false">Pegar activo: toca la posición de destino.</string>
+    <string name="archive_image_deselect" formatted="false">Deseleccionar</string>
+    <string name="archive_image_copy_failed" formatted="false">No se pudo copiar la selección.</string>
+    <string name="archive_image_selection_apply_error" formatted="false">No se pudo aplicar la operación de selección.</string>
+    <string name="archive_image_selection_required" formatted="false">Primero crea una selección.</string>
+    <string name="archive_image_selection_empty" formatted="false">La selección está vacía.</string>
+    <string name="archive_image_invalid_dimensions" formatted="false">Las dimensiones de la imagen no son válidas.</string>
+    <string name="archive_image_free_selection_points" formatted="false">La selección libre necesita al menos tres puntos.</string>
+    <string name="archive_image_selection_limit" formatted="false">La selección está limitada a 8 megapíxeles para proteger la memoria.</string>
+    <string name="archive_image_selection_no_pixels" formatted="false">La selección no contiene píxeles.</string>
+    <string name="archive_image_clipboard_invalid" formatted="false">El contenido del portapapeles no es válido.</string>
+    <string name="archive_image_selection_missing" formatted="false">No hay una selección activa.</string>
+    <string name="archive_image_selection_move_missing" formatted="false">No hay contenido seleccionado para mover.</string>
+    <string name="archive_image_clipboard_empty" formatted="false">El portapapeles está vacío.</string>
 </resources>

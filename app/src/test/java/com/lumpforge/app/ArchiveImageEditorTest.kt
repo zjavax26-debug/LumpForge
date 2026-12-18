@@ -144,6 +144,121 @@ class ArchiveImageEditorTest {
         assertTrue(ImageEditTool.ELLIPSE in ImageEditTool.entries)
         assertTrue(ImageEditTool.EYEDROPPER in ImageEditTool.entries)
         assertTrue(ImageEditTool.FILL in ImageEditTool.entries)
+        assertTrue(ImageEditTool.SELECT_RECTANGLE in ImageEditTool.entries)
+        assertTrue(ImageEditTool.SELECT_FREE in ImageEditTool.entries)
+        assertTrue(ImageEditTool.MOVE_SELECTION in ImageEditTool.entries)
+        assertTrue(ImageEditTool.CUT_SELECTION in ImageEditTool.entries)
+        assertTrue(ImageEditTool.DELETE_SELECTION in ImageEditTool.entries)
+        assertTrue(ImageEditTool.PASTE_SELECTION in ImageEditTool.entries)
+    }
+
+    @Test
+    fun rectangularSelectionBuildsAnInclusivePixelMask() {
+        val selection = rectangleImageSelection(
+            ImageEditPoint(1f, 1f),
+            ImageEditPoint(3f, 2f)
+        )
+        val mask = createImageSelectionMask(selection, imageWidth = 5, imageHeight = 4)
+
+        assertEquals(ImageEditPixelBounds(1, 1, 4, 3), mask.bounds)
+        assertEquals(6, mask.selected.count { it })
+        assertTrue(mask.selected.all { it })
+    }
+
+    @Test
+    fun freeSelectionUsesPolygonInteriorAndExcludesOutsidePixels() {
+        val selection = ImageEditSelection(
+            points = listOf(
+                ImageEditPoint(0f, 0f),
+                ImageEditPoint(4f, 0f),
+                ImageEditPoint(0f, 4f)
+            ),
+            rectangular = false
+        )
+        val mask = createImageSelectionMask(selection, imageWidth = 5, imageHeight = 5)
+
+        assertTrue(mask.selected[0])
+        assertTrue(mask.selected[1])
+        assertTrue(mask.selected[3])
+        assertTrue(mask.selected[5])
+        assertFalse(mask.selected[2 * mask.bounds.width + 2])
+        assertEquals(10, mask.selected.count { it })
+    }
+
+    @Test
+    fun freeSelectionRequiresAtLeastThreePoints() {
+        val selection = ImageEditSelection(
+            points = listOf(ImageEditPoint(1f, 1f), ImageEditPoint(3f, 3f)),
+            rectangular = false
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            createImageSelectionMask(selection, imageWidth = 8, imageHeight = 8)
+        }
+    }
+
+    @Test
+    fun selectionMaskRejectsOversizedAreasBeforeAllocating() {
+        val selection = rectangleImageSelection(
+            ImageEditPoint(0f, 0f),
+            ImageEditPoint(3f, 3f)
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            createImageSelectionMask(
+                selection,
+                imageWidth = 8,
+                imageHeight = 8,
+                maxPixels = 8L
+            )
+        }
+    }
+
+    @Test
+    fun moveSelectionOffsetIsClampedToKeepTheSelectionInsideTheImage() {
+        val selection = rectangleImageSelection(
+            ImageEditPoint(1f, 1f),
+            ImageEditPoint(3f, 2f)
+        )
+        val offset = clampImageSelectionOffset(
+            selection,
+            deltaX = 20,
+            deltaY = -20,
+            imageWidth = 10,
+            imageHeight = 10
+        )
+        assertEquals(6, offset.first)
+        assertEquals(-1, offset.second)
+    }
+
+    @Test
+    fun translatingSelectionPreservesItsShapeAndMovesEveryVertex() {
+        val selection = rectangleImageSelection(
+            ImageEditPoint(1f, 2f),
+            ImageEditPoint(4f, 5f)
+        )
+        val moved = translateImageSelection(selection, 3, -1)
+
+        assertTrue(moved.rectangular)
+        assertEquals(ImageEditPoint(4f, 1f), moved.points.first())
+        assertEquals(ImageEditPoint(7f, 4f), moved.points[2])
+    }
+
+    @Test
+    fun selectionClipboardKeepsTransparentSelectedPixelsDistinctFromUnselectedArea() {
+        val clipboard = ImageEditClipboard(
+            left = 2,
+            top = 3,
+            width = 2,
+            height = 1,
+            pixels = intArrayOf(0x00000000, 0xFFFF0000.toInt()),
+            mask = booleanArrayOf(true, false),
+            selection = ImageEditSelection(
+                listOf(ImageEditPoint(0f, 0f)),
+                rectangular = true
+            )
+        )
+        assertEquals(0x00000000, clipboard.pixels[0])
+        assertTrue(clipboard.mask[0])
+        assertFalse(clipboard.mask[1])
     }
 
     @Test

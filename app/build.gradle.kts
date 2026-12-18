@@ -23,8 +23,8 @@ android {
         applicationId = "com.lumpforge.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.7.3"
+        versionCode = 29
+        versionName = "0.7.4"
         resourceConfigurations.addAll(listOf("en", "es"))
         ndk {
             abiFilters += "arm64-v8a"

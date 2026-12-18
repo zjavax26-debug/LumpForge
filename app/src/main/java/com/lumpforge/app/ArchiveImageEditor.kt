@@ -16,6 +16,42 @@ internal data class ImageEditPoint(
     val y: Float
 )
 
+internal data class ImageEditSelection(
+    val points: List<ImageEditPoint>,
+    val rectangular: Boolean
+)
+
+internal data class ImageEditPixelBounds(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int
+) {
+    val width: Int get() = right - left
+    val height: Int get() = bottom - top
+}
+
+internal data class ImageEditSelectionMask(
+    val bounds: ImageEditPixelBounds,
+    val selected: BooleanArray
+)
+
+internal data class ImageEditClipboard(
+    val left: Int,
+    val top: Int,
+    val width: Int,
+    val height: Int,
+    val pixels: IntArray,
+    val mask: BooleanArray,
+    val selection: ImageEditSelection
+) {
+    init {
+        require(width > 0 && height > 0)
+        require(width.toLong() * height.toLong() == pixels.size.toLong())
+        require(pixels.size == mask.size)
+    }
+}
+
 internal enum class ImageEditTool {
     BRUSH,
     ERASER,
@@ -23,7 +59,13 @@ internal enum class ImageEditTool {
     RECTANGLE,
     ELLIPSE,
     EYEDROPPER,
-    FILL
+    FILL,
+    SELECT_RECTANGLE,
+    SELECT_FREE,
+    MOVE_SELECTION,
+    CUT_SELECTION,
+    DELETE_SELECTION,
+    PASTE_SELECTION
 }
 
 internal data class ImageEditStroke(
@@ -31,7 +73,12 @@ internal data class ImageEditStroke(
     val color: Int,
     val width: Float,
     val tool: ImageEditTool = ImageEditTool.BRUSH,
-    val tolerance: Int = 0
+    val tolerance: Int = 0,
+    val selection: ImageEditSelection? = null,
+    val clipboard: ImageEditClipboard? = null,
+    val offsetX: Int = 0,
+    val offsetY: Int = 0,
+    val selectionBefore: ImageEditSelection? = null
 )
 
 internal data class ImageEditBounds(
@@ -51,6 +98,166 @@ internal fun imageEditBounds(points: List<ImageEditPoint>): ImageEditBounds? {
         right = maxOf(first.x, last.x),
         bottom = maxOf(first.y, last.y)
     )
+}
+
+internal fun rectangleImageSelection(
+    first: ImageEditPoint,
+    last: ImageEditPoint
+): ImageEditSelection {
+    val left = minOf(first.x, last.x)
+    val top = minOf(first.y, last.y)
+    val right = maxOf(first.x, last.x)
+    val bottom = maxOf(first.y, last.y)
+    return ImageEditSelection(
+        points = listOf(
+            ImageEditPoint(left, top),
+            ImageEditPoint(right, top),
+            ImageEditPoint(right, bottom),
+            ImageEditPoint(left, bottom)
+        ),
+        rectangular = true
+    )
+}
+
+internal fun imageSelectionBounds(
+    selection: ImageEditSelection,
+    imageWidth: Int,
+    imageHeight: Int
+): ImageEditPixelBounds {
+    require(selection.points.isNotEmpty()) { "La selección está vacía." }
+    require(imageWidth > 0 && imageHeight > 0) { "Las dimensiones de la imagen no son válidas." }
+    val leftValue = selection.points.minOf { it.x }
+    val topValue = selection.points.minOf { it.y }
+    val rightValue = selection.points.maxOf { it.x }
+    val bottomValue = selection.points.maxOf { it.y }
+    val left = kotlin.math.floor(leftValue).toInt().coerceIn(0, imageWidth - 1)
+    val top = kotlin.math.floor(topValue).toInt().coerceIn(0, imageHeight - 1)
+    val right = kotlin.math.floor(rightValue).toInt().coerceIn(left, imageWidth - 1) + 1
+    val bottom = kotlin.math.floor(bottomValue).toInt().coerceIn(top, imageHeight - 1) + 1
+    return ImageEditPixelBounds(left, top, right, bottom)
+}
+
+internal fun imageSelectionContainsPixel(
+    selection: ImageEditSelection,
+    pixelX: Int,
+    pixelY: Int
+): Boolean {
+    if (selection.points.isEmpty()) return false
+    if (selection.rectangular) {
+        val left = kotlin.math.floor(selection.points.minOf { it.x }).toInt()
+        val top = kotlin.math.floor(selection.points.minOf { it.y }).toInt()
+        val right = kotlin.math.floor(selection.points.maxOf { it.x }).toInt()
+        val bottom = kotlin.math.floor(selection.points.maxOf { it.y }).toInt()
+        return pixelX in left..right && pixelY in top..bottom
+    }
+    if (selection.points.size == 1) {
+        return pixelX == kotlin.math.floor(selection.points[0].x).toInt() &&
+            pixelY == kotlin.math.floor(selection.points[0].y).toInt()
+    }
+
+    val x = pixelX + 0.5f
+    val y = pixelY + 0.5f
+    var inside = false
+    var previous = selection.points.last()
+    for (current in selection.points) {
+        val dx = current.x - previous.x
+        val dy = current.y - previous.y
+        val cross = (x - previous.x) * dy - (y - previous.y) * dx
+        val onSegment = kotlin.math.abs(cross) < 0.0001f &&
+            x >= minOf(previous.x, current.x) && x <= maxOf(previous.x, current.x) &&
+            y >= minOf(previous.y, current.y) && y <= maxOf(previous.y, current.y)
+        if (onSegment) return true
+        if ((current.y > y) != (previous.y > y)) {
+            val intersectionX = (previous.x - current.x) * (y - current.y) /
+                (previous.y - current.y) + current.x
+            if (x < intersectionX) inside = !inside
+        }
+        previous = current
+    }
+    return inside
+}
+
+internal fun createImageSelectionMask(
+    selection: ImageEditSelection,
+    imageWidth: Int,
+    imageHeight: Int,
+    maxPixels: Long = 8_000_000L
+): ImageEditSelectionMask {
+    require(selection.points.isNotEmpty()) { "La selección está vacía." }
+    if (!selection.rectangular) {
+        require(selection.points.size >= 3) { "La selección libre necesita al menos tres puntos." }
+    }
+    val bounds = imageSelectionBounds(selection, imageWidth, imageHeight)
+    val area = bounds.width.toLong() * bounds.height.toLong()
+    require(area in 1..maxPixels) {
+        "La selección supera el límite de 8 megapíxeles para proteger la memoria."
+    }
+    val mask = BooleanArray(area.toInt())
+    var selectedCount = 0
+    if (selection.rectangular) {
+        mask.fill(true)
+        selectedCount = mask.size
+    } else {
+        // Scanline rasterization: calculate polygon edge intersections once
+        // per image row instead of testing every pixel against every edge.
+        for (y in bounds.top until bounds.bottom) {
+            val scanY = y + 0.5f
+            val intersections = ArrayList<Float>(selection.points.size)
+            var previous = selection.points.last()
+            for (current in selection.points) {
+                val crossesScanline =
+                    (previous.y <= scanY && current.y > scanY) ||
+                        (current.y <= scanY && previous.y > scanY)
+                if (crossesScanline) {
+                    val fraction = (scanY - previous.y) / (current.y - previous.y)
+                    intersections += previous.x + fraction * (current.x - previous.x)
+                }
+                previous = current
+            }
+            intersections.sort()
+            var pair = 0
+            while (pair + 1 < intersections.size) {
+                val left = kotlin.math.ceil(intersections[pair] - 0.5f)
+                    .toInt().coerceIn(bounds.left, bounds.right)
+                // Include pixels whose centers lie exactly on the polygon edge.
+                val rightExclusive = (kotlin.math.floor(intersections[pair + 1] - 0.5f).toInt() + 1)
+                    .coerceIn(bounds.left, bounds.right)
+                if (rightExclusive > left) {
+                    val rowOffset = (y - bounds.top) * bounds.width
+                    for (x in left until rightExclusive) {
+                        val index = rowOffset + x - bounds.left
+                        if (!mask[index]) {
+                            mask[index] = true
+                            selectedCount++
+                        }
+                    }
+                }
+                pair += 2
+            }
+        }
+    }
+    require(selectedCount > 0) { "La selección no contiene píxeles." }
+    return ImageEditSelectionMask(bounds, mask)
+}
+
+internal fun translateImageSelection(
+    selection: ImageEditSelection,
+    deltaX: Int,
+    deltaY: Int
+): ImageEditSelection = selection.copy(
+    points = selection.points.map { ImageEditPoint(it.x + deltaX, it.y + deltaY) }
+)
+
+internal fun clampImageSelectionOffset(
+    selection: ImageEditSelection,
+    deltaX: Int,
+    deltaY: Int,
+    imageWidth: Int,
+    imageHeight: Int
+): Pair<Int, Int> {
+    val bounds = imageSelectionBounds(selection, imageWidth, imageHeight)
+    return deltaX.coerceIn(-bounds.left, imageWidth - bounds.right) to
+        deltaY.coerceIn(-bounds.top, imageHeight - bounds.bottom)
 }
 
 /**
@@ -181,6 +388,7 @@ internal object ArchiveImageEditor {
     const val MAX_IMAGE_DIMENSION = 4096
     const val MAX_IMAGE_PIXELS = 16_000_000L
     const val MAX_FLOOD_FILL_PIXELS = 8_000_000L
+    const val MAX_SELECTION_PIXELS = 8_000_000L
 
     private val pngSignature = byteArrayOf(
         0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
@@ -244,13 +452,84 @@ internal object ArchiveImageEditor {
     }
 
     /**
+     * Copies a selected region to a pixel clipboard. A separate mask preserves
+     * selected transparent pixels without making the unselected crop opaque.
+     */
+    fun captureSelection(source: Bitmap, selection: ImageEditSelection): ImageEditClipboard {
+        require(!source.isRecycled) { "La imagen original ya no está disponible." }
+        val mask = createImageSelectionMask(
+            selection,
+            source.width,
+            source.height,
+            MAX_SELECTION_PIXELS
+        )
+        val bounds = mask.bounds
+        val pixels = IntArray(bounds.width * bounds.height)
+        source.getPixels(
+            pixels, 0, bounds.width,
+            bounds.left, bounds.top, bounds.width, bounds.height
+        )
+        for (index in pixels.indices) {
+            if (!mask.selected[index]) pixels[index] = 0
+        }
+        val localSelection = selection.copy(
+            points = selection.points.map {
+                ImageEditPoint(it.x - bounds.left, it.y - bounds.top)
+            }
+        )
+        return ImageEditClipboard(
+            left = bounds.left,
+            top = bounds.top,
+            width = bounds.width,
+            height = bounds.height,
+            pixels = pixels,
+            mask = mask.selected,
+            selection = localSelection
+        )
+    }
+
+    /**
      * Applies a single editor operation to a mutable ARGB bitmap.
-     * Fill is calculated against the seed pixel and uses four-way connectivity.
+     * Selection operations replay from their stored pixel clipboard so they
+     * participate in the same undo/redo history as drawing and flood fill.
      */
     fun applyStroke(target: Bitmap, stroke: ImageEditStroke): Int {
         require(!target.isRecycled && target.isMutable) {
             "La imagen de trabajo no está disponible para editar."
         }
+
+        when (stroke.tool) {
+            ImageEditTool.CUT_SELECTION,
+            ImageEditTool.DELETE_SELECTION -> {
+                val selection = requireNotNull(stroke.selection) {
+                    "No hay una selección activa."
+                }
+                return clearSelection(target, selection)
+            }
+            ImageEditTool.MOVE_SELECTION -> {
+                val selection = requireNotNull(stroke.selection) {
+                    "No hay una selección activa."
+                }
+                val clipboard = requireNotNull(stroke.clipboard) {
+                    "No hay contenido seleccionado para mover."
+                }
+                clearSelection(target, selection)
+                return pasteClipboard(
+                    target,
+                    clipboard,
+                    clipboard.left + stroke.offsetX,
+                    clipboard.top + stroke.offsetY
+                )
+            }
+            ImageEditTool.PASTE_SELECTION -> {
+                val clipboard = requireNotNull(stroke.clipboard) {
+                    "El portapapeles está vacío."
+                }
+                return pasteClipboard(target, clipboard, stroke.offsetX, stroke.offsetY)
+            }
+            else -> Unit
+        }
+
         if (stroke.points.isEmpty()) return 0
 
         if (stroke.tool == ImageEditTool.FILL) {
@@ -347,9 +626,92 @@ internal object ArchiveImageEditor {
                     canvas.drawPath(path, paint)
                 }
             }
-            ImageEditTool.EYEDROPPER, ImageEditTool.FILL -> Unit
+            ImageEditTool.EYEDROPPER,
+            ImageEditTool.FILL,
+            ImageEditTool.SELECT_RECTANGLE,
+            ImageEditTool.SELECT_FREE,
+            ImageEditTool.MOVE_SELECTION,
+            ImageEditTool.CUT_SELECTION,
+            ImageEditTool.DELETE_SELECTION,
+            ImageEditTool.PASTE_SELECTION -> Unit
         }
         return 0
+    }
+
+    private fun clearSelection(target: Bitmap, selection: ImageEditSelection): Int {
+        val mask = createImageSelectionMask(
+            selection,
+            target.width,
+            target.height,
+            MAX_SELECTION_PIXELS
+        )
+        val bounds = mask.bounds
+        val pixels = IntArray(bounds.width * bounds.height)
+        target.getPixels(
+            pixels, 0, bounds.width,
+            bounds.left, bounds.top, bounds.width, bounds.height
+        )
+        var changed = 0
+        for (index in pixels.indices) {
+            if (mask.selected[index] && pixels[index] != 0) {
+                pixels[index] = 0
+                changed++
+            }
+        }
+        target.setPixels(
+            pixels, 0, bounds.width,
+            bounds.left, bounds.top, bounds.width, bounds.height
+        )
+        return changed
+    }
+
+    private fun pasteClipboard(
+        target: Bitmap,
+        clipboard: ImageEditClipboard,
+        destinationLeft: Int,
+        destinationTop: Int
+    ): Int {
+        require(
+            clipboard.width > 0 && clipboard.height > 0 &&
+                clipboard.width.toLong() * clipboard.height.toLong() == clipboard.pixels.size.toLong() &&
+                clipboard.pixels.size == clipboard.mask.size
+        ) { "El contenido del portapapeles no es válido." }
+
+        val sourceLeft = maxOf(0, -destinationLeft)
+        val sourceTop = maxOf(0, -destinationTop)
+        val sourceRight = minOf(clipboard.width, target.width - destinationLeft)
+        val sourceBottom = minOf(clipboard.height, target.height - destinationTop)
+        if (sourceLeft >= sourceRight || sourceTop >= sourceBottom) return 0
+
+        val rowWidth = sourceRight - sourceLeft
+        val row = IntArray(rowWidth)
+        var changed = 0
+        for (sourceY in sourceTop until sourceBottom) {
+            val destinationY = destinationTop + sourceY
+            target.getPixels(
+                row, 0, rowWidth,
+                destinationLeft + sourceLeft, destinationY, rowWidth, 1
+            )
+            var rowChanged = false
+            for (sourceX in sourceLeft until sourceRight) {
+                val sourceIndex = sourceY * clipboard.width + sourceX
+                if (!clipboard.mask[sourceIndex]) continue
+                val destinationIndex = sourceX - sourceLeft
+                val value = clipboard.pixels[sourceIndex]
+                if (row[destinationIndex] != value) {
+                    row[destinationIndex] = value
+                    changed++
+                    rowChanged = true
+                }
+            }
+            if (rowChanged) {
+                target.setPixels(
+                    row, 0, rowWidth,
+                    destinationLeft + sourceLeft, destinationY, rowWidth, 1
+                )
+            }
+        }
+        return changed
     }
 
     fun renderPreview(original: Bitmap, strokes: List<ImageEditStroke>): Bitmap {

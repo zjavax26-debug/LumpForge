@@ -332,4 +332,28 @@
     <string name="archive_image_apply_memory" formatted="false">There is not enough memory to apply this change.</string>
     <string name="archive_image_saving" formatted="false">Saving PNG…</string>
     <string name="archive_image_fill_pixel_limit" formatted="false">Flood fill is limited to images up to 8 megapixels to protect memory.</string>
+    <string name="archive_image_select_rectangle" formatted="false">Rectangular selection</string>
+    <string name="archive_image_select_free" formatted="false">Free selection</string>
+    <string name="archive_image_select_rectangle_active" formatted="false">Rectangular selection active: drag over an area.</string>
+    <string name="archive_image_select_free_active" formatted="false">Free selection active: outline an area with your finger.</string>
+    <string name="archive_image_move_selection" formatted="false">Move selection</string>
+    <string name="archive_image_move_selection_active" formatted="false">Move selection: drag to move the selected pixels.</string>
+    <string name="archive_image_copy" formatted="false">Copy</string>
+    <string name="archive_image_cut" formatted="false">Cut</string>
+    <string name="archive_image_delete" formatted="false">Delete</string>
+    <string name="archive_image_paste" formatted="false">Paste</string>
+    <string name="archive_image_paste_active" formatted="false">Paste active: tap the destination position.</string>
+    <string name="archive_image_deselect" formatted="false">Deselect</string>
+    <string name="archive_image_copy_failed" formatted="false">Could not copy the selection.</string>
+    <string name="archive_image_selection_apply_error" formatted="false">Could not apply the selection operation.</string>
+    <string name="archive_image_selection_required" formatted="false">Create a selection first.</string>
+    <string name="archive_image_selection_empty" formatted="false">The selection is empty.</string>
+    <string name="archive_image_invalid_dimensions" formatted="false">The image dimensions are invalid.</string>
+    <string name="archive_image_free_selection_points" formatted="false">Free selection needs at least three points.</string>
+    <string name="archive_image_selection_limit" formatted="false">Selection is limited to 8 megapixels to protect memory.</string>
+    <string name="archive_image_selection_no_pixels" formatted="false">The selection contains no pixels.</string>
+    <string name="archive_image_clipboard_invalid" formatted="false">The clipboard content is invalid.</string>
+    <string name="archive_image_selection_missing" formatted="false">No active selection.</string>
+    <string name="archive_image_selection_move_missing" formatted="false">There is no selected content to move.</string>
+    <string name="archive_image_clipboard_empty" formatted="false">The clipboard is empty.</string>
 </resources>
