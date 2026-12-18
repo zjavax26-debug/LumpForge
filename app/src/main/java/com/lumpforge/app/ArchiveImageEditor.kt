@@ -23,6 +23,124 @@ internal data class ImageEditStroke(
 )
 
 /**
+ * View-only transform for the editor canvas. It never changes the bitmap
+ * dimensions or the coordinates stored in drawing strokes.
+ */
+internal data class ImageViewportTransform(
+    val zoom: Float = 1f,
+    val panX: Float = 0f,
+    val panY: Float = 0f
+) {
+    fun pixelScale(
+        viewportWidth: Float,
+        viewportHeight: Float,
+        imageWidth: Int,
+        imageHeight: Int
+    ): Float {
+        if (viewportWidth <= 0f || viewportHeight <= 0f ||
+            imageWidth <= 0 || imageHeight <= 0
+        ) return 0f
+        val fit = minOf(
+            viewportWidth / imageWidth.toFloat(),
+            viewportHeight / imageHeight.toFloat()
+        )
+        return fit * zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
+    }
+
+    fun imageLeft(
+        viewportWidth: Float,
+        viewportHeight: Float,
+        imageWidth: Int,
+        imageHeight: Int
+    ): Float = viewportWidth / 2f + panX -
+        imageWidth * pixelScale(viewportWidth, viewportHeight, imageWidth, imageHeight) / 2f
+
+    fun imageTop(
+        viewportWidth: Float,
+        viewportHeight: Float,
+        imageWidth: Int,
+        imageHeight: Int
+    ): Float = viewportHeight / 2f + panY -
+        imageHeight * pixelScale(viewportWidth, viewportHeight, imageWidth, imageHeight) / 2f
+
+    fun toImagePoint(
+        viewportX: Float,
+        viewportY: Float,
+        viewportWidth: Float,
+        viewportHeight: Float,
+        imageWidth: Int,
+        imageHeight: Int
+    ): ImageEditPoint? {
+        val scale = pixelScale(viewportWidth, viewportHeight, imageWidth, imageHeight)
+        if (scale <= 0f) return null
+        val x = (viewportX - imageLeft(viewportWidth, viewportHeight, imageWidth, imageHeight)) / scale
+        val y = (viewportY - imageTop(viewportWidth, viewportHeight, imageWidth, imageHeight)) / scale
+        if (x < 0f || y < 0f || x >= imageWidth.toFloat() || y >= imageHeight.toFloat()) {
+            return null
+        }
+        return ImageEditPoint(x, y)
+    }
+
+    fun panBy(
+        deltaX: Float,
+        deltaY: Float,
+        viewportWidth: Float,
+        viewportHeight: Float,
+        imageWidth: Int,
+        imageHeight: Int
+    ): ImageViewportTransform = copy(
+        panX = clampPan(
+            panX + deltaX,
+            imageWidth * pixelScale(viewportWidth, viewportHeight, imageWidth, imageHeight),
+            viewportWidth
+        ),
+        panY = clampPan(
+            panY + deltaY,
+            imageHeight * pixelScale(viewportWidth, viewportHeight, imageWidth, imageHeight),
+            viewportHeight
+        )
+    )
+
+    fun zoomAround(
+        zoomFactor: Float,
+        previousCentroidX: Float,
+        previousCentroidY: Float,
+        currentCentroidX: Float,
+        currentCentroidY: Float,
+        viewportWidth: Float,
+        viewportHeight: Float,
+        imageWidth: Int,
+        imageHeight: Int
+    ): ImageViewportTransform {
+        if (!zoomFactor.isFinite() || zoomFactor <= 0f || zoom <= 0f) return this
+        val nextZoom = (zoom * zoomFactor).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val actualRatio = nextZoom / zoom
+        val nextPanX = currentCentroidX - viewportWidth / 2f -
+            (previousCentroidX - viewportWidth / 2f - panX) * actualRatio
+        val nextPanY = currentCentroidY - viewportHeight / 2f -
+            (previousCentroidY - viewportHeight / 2f - panY) * actualRatio
+        val scale = pixelScale(viewportWidth, viewportHeight, imageWidth, imageHeight) *
+            actualRatio
+        return copy(
+            zoom = nextZoom,
+            panX = clampPan(nextPanX, imageWidth * scale, viewportWidth),
+            panY = clampPan(nextPanY, imageHeight * scale, viewportHeight)
+        )
+    }
+
+    companion object {
+        const val MIN_ZOOM = 1f
+        const val MAX_ZOOM = 16f
+
+        private fun clampPan(offset: Float, renderedSize: Float, viewportSize: Float): Float {
+            if (renderedSize <= 0f || viewportSize <= 0f) return 0f
+            val limit = kotlin.math.abs(renderedSize - viewportSize) / 2f
+            return offset.coerceIn(-limit, limit)
+        }
+    }
+}
+
+/**
  * Lossless PNG editing for archive entries. The editor deliberately rejects
  * very large bitmaps instead of silently downscaling them, so saved sprites
  * retain their original pixel dimensions and alpha channel.
