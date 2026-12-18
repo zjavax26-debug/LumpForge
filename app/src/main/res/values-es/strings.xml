@@ -283,4 +283,10 @@
     <string name="archive_preview_text_error" formatted="false">Este archivo no parece contener texto legible.</string>
     <string name="archive_preview_error" formatted="false">No se pudo generar la vista previa del recurso.</string>
     <string name="archive_preview_truncated" formatted="false">La vista previa muestra solamente los primeros 512 KB.</string>
+    <string name="archive_text_edit" formatted="false">Editar texto</string>
+    <string name="archive_text_save" formatted="false">Guardar cambios</string>
+    <string name="archive_text_encoding" formatted="false">Codificación conservada: </string>
+    <string name="archive_text_content" formatted="false">Contenido del recurso</string>
+    <string name="archive_text_characters" formatted="false">caracteres</string>
+    <string name="archive_text_limit" formatted="false">Solo se pueden editar textos completos de hasta 256 KB.</string>
 </resources>
