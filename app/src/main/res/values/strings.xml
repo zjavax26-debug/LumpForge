@@ -41,6 +41,18 @@
     <string name="selected_resource" formatted="false">Selected resource</string>
     <string name="stop_sound" formatted="false">Stop sound</string>
     <string name="play_sound" formatted="false">Play sound</string>
+    <string name="audio_preview_info" formatted="false">Compatible audio resource. Tap “Play audio” to listen.</string>
+    <string name="play_archive_audio" formatted="false">Play audio</string>
+    <string name="pause_archive_audio" formatted="false">Pause audio</string>
+    <string name="resume_archive_audio" formatted="false">Resume audio</string>
+    <string name="stop_archive_audio" formatted="false">Stop audio</string>
+    <string name="loading_archive_audio" formatted="false">Loading audio…</string>
+    <string name="archive_audio_playing" formatted="false">Playing audio.</string>
+    <string name="archive_audio_paused" formatted="false">Audio paused.</string>
+    <string name="archive_audio_finished" formatted="false">Audio finished.</string>
+    <string name="archive_audio_error" formatted="false">Could not play this audio.</string>
+    <string name="archive_audio_limit" formatted="false">The audio is empty or exceeds the 64 MB playback limit.</string>
+    <string name="archive_audio_copy_error" formatted="false">The audio changed or could not be copied completely from the archive.</string>
     <string name="pause_music" formatted="false">Pause music</string>
     <string name="resume_music" formatted="false">Resume music</string>
     <string name="pause_progress" formatted="false">Pausing music…</string>

@@ -41,6 +41,18 @@
     <string name="selected_resource" formatted="false">Recurso seleccionado</string>
     <string name="stop_sound" formatted="false">Detener sonido</string>
     <string name="play_sound" formatted="false">Reproducir sonido</string>
+    <string name="audio_preview_info" formatted="false">Recurso de audio compatible. Pulsa «Reproducir audio» para escucharlo.</string>
+    <string name="play_archive_audio" formatted="false">Reproducir audio</string>
+    <string name="pause_archive_audio" formatted="false">Pausar audio</string>
+    <string name="resume_archive_audio" formatted="false">Reanudar audio</string>
+    <string name="stop_archive_audio" formatted="false">Detener audio</string>
+    <string name="loading_archive_audio" formatted="false">Cargando audio…</string>
+    <string name="archive_audio_playing" formatted="false">Reproduciendo audio.</string>
+    <string name="archive_audio_paused" formatted="false">Audio en pausa.</string>
+    <string name="archive_audio_finished" formatted="false">Audio finalizado.</string>
+    <string name="archive_audio_error" formatted="false">No se pudo reproducir este audio.</string>
+    <string name="archive_audio_limit" formatted="false">El audio está vacío o supera el límite de reproducción de 64 MB.</string>
+    <string name="archive_audio_copy_error" formatted="false">El audio cambió o no se pudo copiar completo desde el archivo.</string>
     <string name="pause_music" formatted="false">Pausar música</string>
     <string name="resume_music" formatted="false">Reanudar música</string>
     <string name="pause_progress" formatted="false">Pausando música…</string>

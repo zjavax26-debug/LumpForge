@@ -243,6 +243,11 @@ internal fun ZipArchiveBrowser(
     statusMessage: String?,
     preview: ArchivePreviewResult?,
     previewLoading: Boolean,
+    audioPlaybackEntryIndex: Int,
+    audioPlaybackState: String,
+    audioPlaybackStatus: String?,
+    onToggleAudioPlayback: (LumpArchiveEntry) -> Unit,
+    onStopAudioPlayback: () -> Unit,
     onOpenFolder: (String) -> Unit,
     onGoUp: () -> Unit,
     onSelectEntry: (LumpArchiveEntry) -> Unit,
@@ -462,6 +467,49 @@ internal fun ZipArchiveBrowser(
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
                             )
+                        }
+                        preview?.audio == true -> Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                lfText(preview.message ?: "Recurso de audio compatible."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            val isCurrentAudio = audioPlaybackEntryIndex == entry.index
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    enabled = !entry.unsafePath &&
+                                        entry.size in 1L..ArchivePreviewLoader.MAX_AUDIO_PREVIEW_BYTES &&
+                                        !(isCurrentAudio && audioPlaybackState == "loading"),
+                                    onClick = { onToggleAudioPlayback(entry) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        lfText(
+                                            when {
+                                                isCurrentAudio && audioPlaybackState == "loading" -> "Cargando audio…"
+                                                isCurrentAudio && audioPlaybackState == "playing" -> "Pausar audio"
+                                                isCurrentAudio && audioPlaybackState == "paused" -> "Reanudar audio"
+                                                else -> "Reproducir audio"
+                                            }
+                                        )
+                                    )
+                                }
+                                if (isCurrentAudio && audioPlaybackState in setOf("playing", "paused", "loading")) {
+                                    TextButton(onClick = onStopAudioPlayback) {
+                                        Text(lfText("Detener audio"))
+                                    }
+                                }
+                            }
+                            if (isCurrentAudio && audioPlaybackStatus != null) {
+                                Text(
+                                    lfText(audioPlaybackStatus),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         preview?.text != null -> Column(
                             modifier = Modifier.fillMaxWidth(),

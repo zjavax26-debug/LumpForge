@@ -11,15 +11,18 @@ internal data class ArchivePreviewResult(
     val message: String? = null,
     val truncated: Boolean = false,
     val textEncodingName: String = "UTF-8",
-    val textByteOrderMark: ByteArray = byteArrayOf()
+    val textByteOrderMark: ByteArray = byteArrayOf(),
+    val audio: Boolean = false
 )
 
 internal object ArchivePreviewLoader {
     private const val MAX_IMAGE_PREVIEW_BYTES = 64L * 1024L * 1024L
     private const val MAX_TEXT_PREVIEW_BYTES = 512 * 1024
+    const val MAX_AUDIO_PREVIEW_BYTES = 64L * 1024L * 1024L
     private const val MAX_IMAGE_DIMENSION = 1536
 
     private val imageExtensions = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
+    private val audioExtensions = setOf("wav", "wave", "ogg", "oga", "mp3", "m4a", "aac", "flac", "3gp", "amr")
     private val textExtensions = setOf(
         "txt", "text", "ini", "cfg", "conf", "def", "dec", "decorate", "acs",
         "bcs", "mapinfo", "umapinfo", "zmapinfo", "textures", "sndinfo",
@@ -40,6 +43,11 @@ internal object ArchivePreviewLoader {
         return extension in imageExtensions
     }
 
+    fun isAudioFileName(name: String): Boolean {
+        val extension = name.substringAfterLast('/').substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return extension in audioExtensions
+    }
+
     fun isTextFileName(name: String): Boolean {
         val baseName = name.substringAfterLast('/').trim()
         val extension = baseName.substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -53,6 +61,16 @@ internal object ArchivePreviewLoader {
 
         return when {
             isImageFileName(entry.name) -> loadImage(source, entry, cacheDirectory)
+            isAudioFileName(entry.name) -> {
+                if (entry.size > MAX_AUDIO_PREVIEW_BYTES) {
+                    ArchivePreviewResult(message = "El audio supera el límite de 64 MB para reproducción.")
+                } else {
+                    ArchivePreviewResult(
+                        audio = true,
+                        message = "Recurso de audio compatible. Pulsa «Reproducir audio» para escucharlo."
+                    )
+                }
+            }
             isTextFileName(entry.name) -> loadText(source, entry)
             else -> ArchivePreviewResult(
                 message = "Vista previa no disponible para este tipo de archivo todavía."

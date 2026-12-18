@@ -99,6 +99,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
@@ -295,6 +297,13 @@ private fun LumpForgeApp(
     var selectedArchiveEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var zipPreviewResult by remember { mutableStateOf<ArchivePreviewResult?>(null) }
     var isLoadingZipPreview by remember { mutableStateOf(false) }
+    var archiveAudioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var archiveAudioTempFile by remember { mutableStateOf<File?>(null) }
+    var archiveAudioEntryIndex by remember { mutableIntStateOf(-1) }
+    var archiveAudioPlaybackState by remember { mutableStateOf("stopped") }
+    var archiveAudioStatus by remember { mutableStateOf<String?>(null) }
+    var archiveAudioLoadJob by remember { mutableStateOf<Job?>(null) }
+    var archiveAudioRequestToken by remember { mutableIntStateOf(0) }
     var showZipTextEditor by remember { mutableStateOf(false) }
     var showZipImageEditor by remember { mutableStateOf(false) }
     var isLoadingZipImageEditor by remember { mutableStateOf(false) }
@@ -502,6 +511,179 @@ private fun LumpForgeApp(
             }
         }
     }
+    fun finishArchiveAudio(player: MediaPlayer, terminalState: String, message: String) {
+        if (archiveAudioPlayer !== player) {
+            runCatching { player.release() }
+            return
+        }
+        archiveAudioPlayer = null
+        runCatching { player.release() }
+        archiveAudioTempFile?.delete()
+        archiveAudioTempFile = null
+        archiveAudioEntryIndex = -1
+        archiveAudioPlaybackState = terminalState
+        archiveAudioStatus = message
+    }
+
+    fun stopArchiveAudio(message: String? = null) {
+        archiveAudioRequestToken++
+        archiveAudioLoadJob?.cancel()
+        archiveAudioLoadJob = null
+        val player = archiveAudioPlayer
+        archiveAudioPlayer = null
+        if (player != null) {
+            runCatching { if (player.isPlaying) player.stop() }
+            runCatching { player.release() }
+        }
+        archiveAudioTempFile?.delete()
+        archiveAudioTempFile = null
+        archiveAudioEntryIndex = -1
+        archiveAudioPlaybackState = "stopped"
+        archiveAudioStatus = message
+    }
+
+    fun toggleArchiveAudioPlayback(entry: LumpArchiveEntry) {
+        val currentPlayer = archiveAudioPlayer
+        if (archiveAudioEntryIndex == entry.index && currentPlayer != null) {
+            try {
+                when (archiveAudioPlaybackState) {
+                    "playing" -> {
+                        currentPlayer.pause()
+                        archiveAudioPlaybackState = "paused"
+                        archiveAudioStatus = "Audio en pausa."
+                    }
+                    "paused" -> {
+                        currentPlayer.start()
+                        archiveAudioPlaybackState = "playing"
+                        archiveAudioStatus = "Reproduciendo audio."
+                    }
+                    else -> return
+                }
+            } catch (error: Exception) {
+                finishArchiveAudio(
+                    currentPlayer,
+                    "error",
+                    error.localizedMessage ?: "No se pudo reproducir este audio."
+                )
+            }
+            return
+        }
+
+        val source = zipBackingFile
+        if (source == null || entry.unsafePath ||
+            entry.size !in 1L..ArchivePreviewLoader.MAX_AUDIO_PREVIEW_BYTES ||
+            !ArchivePreviewLoader.isAudioFileName(entry.name)
+        ) {
+            archiveAudioPlaybackState = "error"
+            archiveAudioStatus = "El audio está vacío o supera el límite de 64 MB."
+            return
+        }
+
+        stopArchiveAudio()
+        val requestToken = archiveAudioRequestToken
+        archiveAudioEntryIndex = entry.index
+        archiveAudioPlaybackState = "loading"
+        archiveAudioStatus = "Cargando audio…"
+
+        lateinit var loadJob: Job
+        loadJob = coroutineScope.launch(start = CoroutineStart.LAZY) {
+            var stagedFile: File? = null
+            try {
+                stopCurrentMusic()
+                soundPlaybackJob?.cancel()
+                soundPlaybackJob = null
+                playingSoundIndex = null
+
+                val preparedFile = withContext(Dispatchers.IO) {
+                    val suffix = entry.name.substringAfterLast('.', "audio")
+                        .lowercase(Locale.ROOT)
+                        .filter { it.isLetterOrDigit() }
+                        .take(8)
+                        .ifBlank { "audio" }
+                    val temp = File.createTempFile(
+                        "lumpforge-audio-", "." + suffix, context.cacheDir
+                    )
+                    try {
+                        LumpArchiveReader.copyEntryToFile(source, entry, temp)
+                        require(temp.length() == entry.size) {
+                            "El audio cambió o no se pudo copiar completo desde el archivo."
+                        }
+                        currentCoroutineContext().ensureActive()
+                        temp
+                    } catch (error: Exception) {
+                        temp.delete()
+                        throw error
+                    }
+                }
+                stagedFile = preparedFile
+                if (requestToken != archiveAudioRequestToken) {
+                    preparedFile.delete()
+                    return@launch
+                }
+
+                val player = MediaPlayer()
+                archiveAudioPlayer = player
+                archiveAudioTempFile = preparedFile
+                player.setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                player.setDataSource(preparedFile.absolutePath)
+                player.setOnPreparedListener { readyPlayer ->
+                    if (requestToken == archiveAudioRequestToken && archiveAudioPlayer === readyPlayer) {
+                        try {
+                            readyPlayer.start()
+                            archiveAudioPlaybackState = "playing"
+                            archiveAudioStatus = "Reproduciendo audio."
+                        } catch (error: Exception) {
+                            finishArchiveAudio(
+                                readyPlayer,
+                                "error",
+                                error.localizedMessage ?: "No se pudo reproducir este audio."
+                            )
+                        }
+                    } else {
+                        runCatching { readyPlayer.release() }
+                    }
+                }
+                player.setOnCompletionListener { completedPlayer ->
+                    finishArchiveAudio(completedPlayer, "completed", "Audio finalizado.")
+                }
+                player.setOnErrorListener { failedPlayer, _, _ ->
+                    finishArchiveAudio(failedPlayer, "error", "No se pudo reproducir este audio.")
+                    true
+                }
+                player.prepareAsync()
+            } catch (cancelled: CancellationException) {
+                stagedFile?.delete()
+                throw cancelled
+            } catch (error: Exception) {
+                stagedFile?.delete()
+                if (requestToken == archiveAudioRequestToken) {
+                    val player = archiveAudioPlayer
+                    if (player != null) {
+                        finishArchiveAudio(
+                            player,
+                            "error",
+                            error.localizedMessage ?: "No se pudo reproducir este audio."
+                        )
+                    } else {
+                        archiveAudioEntryIndex = -1
+                        archiveAudioPlaybackState = "error"
+                        archiveAudioStatus = error.localizedMessage
+                            ?: "No se pudo reproducir este audio."
+                    }
+                }
+            } finally {
+                if (archiveAudioLoadJob === loadJob) archiveAudioLoadJob = null
+            }
+        }
+        archiveAudioLoadJob = loadJob
+        loadJob.start()
+    }
+
     var loadError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(activityResumeSignal) {
@@ -638,6 +820,7 @@ private fun LumpForgeApp(
     }
 
     LaunchedEffect(zipBackingFile?.absolutePath, zipArchive, selectedArchiveEntry?.index) {
+        stopArchiveAudio()
         val source = zipBackingFile
         val entry = selectedArchiveEntry
         zipPreviewResult = null
@@ -673,6 +856,12 @@ private fun LumpForgeApp(
             audioEngineClient?.close()
             audioEngineClient = null
             activeMidiFile?.delete()
+            archiveAudioLoadJob?.cancel()
+            archiveAudioPlayer?.let { player ->
+                runCatching { if (player.isPlaying) player.stop() }
+                runCatching { player.release() }
+            }
+            archiveAudioTempFile?.delete()
             zipOwnedCacheFile?.delete()
             zipImageEditorBitmap?.recycle()
         }
@@ -693,6 +882,7 @@ private fun LumpForgeApp(
     }
 
     val toggleSoundPlayback: (WadLump) -> Unit = { soundLump ->
+        stopArchiveAudio()
         val activeWad = openedWad
         if (playingSoundIndex == soundLump.index && soundPlaybackJob != null) {
             soundPlaybackJob?.cancel()
@@ -768,6 +958,7 @@ private fun LumpForgeApp(
     }
 
     val toggleMusicPlayback: () -> Unit = toggle@{
+        stopArchiveAudio()
         // Claim the transition synchronously so rapid taps cannot launch multiple
         // overlapping PLAY requests before the coroutine gets its first turn.
         val stateAtClick = musicPlaybackState
@@ -2318,6 +2509,11 @@ private fun LumpForgeApp(
                     statusMessage = zipStatusMessage,
                     preview = zipPreviewResult,
                     previewLoading = isLoadingZipPreview,
+                    audioPlaybackEntryIndex = archiveAudioEntryIndex,
+                    audioPlaybackState = archiveAudioPlaybackState,
+                    audioPlaybackStatus = archiveAudioStatus,
+                    onToggleAudioPlayback = { toggleArchiveAudioPlayback(it) },
+                    onStopAudioPlayback = { stopArchiveAudio() },
                     onOpenFolder = {
                         zipFolderPrefix = it
                         selectedArchiveEntry = null
