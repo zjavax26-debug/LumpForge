@@ -74,14 +74,14 @@ internal fun ArchiveImageEditorDialog(
     var redoStrokes by remember(bitmap) { mutableStateOf(emptyList<ImageEditStroke>()) }
     var activePoints by remember(bitmap) { mutableStateOf(emptyList<ImageEditPoint>()) }
     var selectedColor by remember { mutableStateOf(Color.White) }
-    var eraserMode by remember { mutableStateOf(false) }
+    var selectedTool by remember { mutableStateOf(ImageEditTool.BRUSH) }
     var brushSize by remember { mutableStateOf(6f) }
     var viewportTransform by remember(bitmap) { mutableStateOf(ImageViewportTransform()) }
     var pixelGridVisible by remember(bitmap) { mutableStateOf(false) }
     var viewportSize by remember(bitmap) { mutableStateOf(IntSize.Zero) }
     var saveError by remember { mutableStateOf<String?>(null) }
     val latestColor by rememberUpdatedState(selectedColor)
-    val latestEraser by rememberUpdatedState(eraserMode)
+    val latestTool by rememberUpdatedState(selectedTool)
     val latestBrushSize by rememberUpdatedState(brushSize)
     val latestViewportTransform by rememberUpdatedState(viewportTransform)
     val canvasBackground = MaterialTheme.colorScheme.surfaceVariant
@@ -137,7 +137,7 @@ internal fun ArchiveImageEditorDialog(
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .onSizeChanged { viewportSize = it }
-                        .pointerInput(bitmap, brushSize, eraserMode, selectedColor) {
+                        .pointerInput(bitmap, brushSize, selectedTool, selectedColor) {
                             fun imagePoint(
                                 position: Offset,
                                 transform: ImageViewportTransform
@@ -235,8 +235,17 @@ internal fun ArchiveImageEditorDialog(
                                         val pointer = event.changes.firstOrNull { it.id == down.id }
                                             ?: break
                                         imagePoint(pointer.position, workingTransform)?.let { point ->
-                                            if (points.lastOrNull() != point) points.add(point)
-                                            activePoints = points.toList()
+                                            when (latestTool) {
+                                                ImageEditTool.LINE,
+                                                ImageEditTool.RECTANGLE,
+                                                ImageEditTool.ELLIPSE -> {
+                                                    activePoints = listOfNotNull(points.firstOrNull(), point)
+                                                }
+                                                else -> {
+                                                    if (points.lastOrNull() != point) points.add(point)
+                                                    activePoints = points.toList()
+                                                }
+                                            }
                                         }
                                         val stillPressed = pointer.pressed
                                         pointer.consume()
@@ -245,13 +254,31 @@ internal fun ArchiveImageEditorDialog(
                                 }
 
                                 if (!transforming && points.isNotEmpty()) {
-                                    strokes = strokes + ImageEditStroke(
-                                        points = points.toList(),
-                                        color = latestColor.toArgb(),
-                                        width = latestBrushSize,
-                                        eraser = latestEraser
-                                    )
-                                    redoStrokes = emptyList()
+                                    if (latestTool == ImageEditTool.EYEDROPPER) {
+                                        val sample = points.last()
+                                        val x = sample.x.toInt().coerceIn(0, bitmap.width - 1)
+                                        val y = sample.y.toInt().coerceIn(0, bitmap.height - 1)
+                                        selectedColor = Color(bitmap.getPixel(x, y))
+                                        selectedTool = ImageEditTool.BRUSH
+                                    } else {
+                                        val shapeTool = latestTool in setOf(
+                                            ImageEditTool.LINE,
+                                            ImageEditTool.RECTANGLE,
+                                            ImageEditTool.ELLIPSE
+                                        )
+                                        val finalPoints = if (shapeTool && activePoints.size == 2) {
+                                            activePoints
+                                        } else {
+                                            points.toList()
+                                        }
+                                        strokes = strokes + ImageEditStroke(
+                                            points = finalPoints,
+                                            color = latestColor.toArgb(),
+                                            width = latestBrushSize,
+                                            tool = latestTool
+                                        )
+                                        redoStrokes = emptyList()
+                                    }
                                 }
                                 activePoints = emptyList()
                             }
@@ -319,7 +346,7 @@ internal fun ArchiveImageEditorDialog(
                                     points = it,
                                     color = selectedColor.toArgb(),
                                     width = brushSize,
-                                    eraser = eraserMode
+                                    tool = selectedTool
                                 )
                             }
                         )).forEach { stroke ->
@@ -415,24 +442,51 @@ internal fun ArchiveImageEditorDialog(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        onClick = { eraserMode = false },
-                        modifier = Modifier.weight(1f)
-                    ) { Text(lfText("Pincel")) }
-                    OutlinedButton(
-                        onClick = { eraserMode = true },
-                        modifier = Modifier.weight(1f)
-                    ) { Text(lfText("Borrador")) }
-                    Text(
-                        lfText(if (eraserMode) "Borrador activo" else "Pincel activo"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                    val tools = listOf(
+                        ImageEditTool.BRUSH to "Pincel",
+                        ImageEditTool.LINE to "Línea",
+                        ImageEditTool.RECTANGLE to "Rectángulo",
+                        ImageEditTool.ELLIPSE to "Elipse",
+                        ImageEditTool.ERASER to "Borrador",
+                        ImageEditTool.EYEDROPPER to "Cuentagotas"
                     )
+                    tools.forEach { (tool, label) ->
+                        OutlinedButton(
+                            onClick = { selectedTool = tool },
+                            modifier = Modifier
+                                .height(38.dp)
+                        ) {
+                            Text(
+                                lfText(label),
+                                color = if (selectedTool == tool) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
                 }
+                Text(
+                    lfText(
+                        when (selectedTool) {
+                            ImageEditTool.BRUSH -> "Pincel activo"
+                            ImageEditTool.ERASER -> "Borrador activo"
+                            ImageEditTool.LINE -> "Línea activa"
+                            ImageEditTool.RECTANGLE -> "Rectángulo activo"
+                            ImageEditTool.ELLIPSE -> "Elipse activa"
+                            ImageEditTool.EYEDROPPER -> "Cuentagotas activo: toca un píxel del PNG original."
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
 
                 Row(
                     modifier = Modifier
@@ -455,7 +509,7 @@ internal fun ArchiveImageEditorDialog(
                                 )
                                 .clickable {
                                     selectedColor = color
-                                    eraserMode = false
+                                    selectedTool = ImageEditTool.BRUSH
                                 }
                         )
                     }
@@ -547,31 +601,66 @@ internal fun ArchiveImageEditorDialog(
 }
 
 private fun DrawScope.drawImageStroke(stroke: ImageEditStroke) {
-    val color = if (stroke.eraser) Color.Transparent else Color(stroke.color)
-    val blend = if (stroke.eraser) BlendMode.Clear else BlendMode.SrcOver
+    val isEraser = stroke.tool == ImageEditTool.ERASER
+    val color = if (isEraser) Color.Transparent else Color(stroke.color)
+    val blend = if (isEraser) BlendMode.Clear else BlendMode.SrcOver
     val width = stroke.width.coerceIn(1f, 128f)
+    val first = stroke.points.firstOrNull() ?: return
+    val last = stroke.points.last()
+
     if (stroke.points.size == 1) {
         drawCircle(
             color = color,
             radius = width / 2f,
-            center = Offset(stroke.points[0].x, stroke.points[0].y),
+            center = Offset(first.x, first.y),
             blendMode = blend
         )
         return
     }
 
-    val path = Path().apply {
-        moveTo(stroke.points.first().x, stroke.points.first().y)
-        stroke.points.drop(1).forEach { point -> lineTo(point.x, point.y) }
-    }
-    drawPath(
-        path = path,
-        color = color,
-        style = Stroke(
-            width = width,
+    val start = Offset(first.x, first.y)
+    val end = Offset(last.x, last.y)
+    when (stroke.tool) {
+        ImageEditTool.LINE -> drawLine(
+            color = color,
+            start = start,
+            end = end,
+            strokeWidth = width,
             cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        ),
-        blendMode = blend
-    )
+            blendMode = blend
+        )
+        ImageEditTool.RECTANGLE -> drawRect(
+            color = color,
+            topLeft = Offset(min(first.x, last.x), min(first.y, last.y)),
+            size = androidx.compose.ui.geometry.Size(
+                kotlin.math.abs(last.x - first.x),
+                kotlin.math.abs(last.y - first.y)
+            ),
+            style = Stroke(width),
+            blendMode = blend
+        )
+        ImageEditTool.ELLIPSE -> drawOval(
+            color = color,
+            topLeft = Offset(min(first.x, last.x), min(first.y, last.y)),
+            size = androidx.compose.ui.geometry.Size(
+                kotlin.math.abs(last.x - first.x),
+                kotlin.math.abs(last.y - first.y)
+            ),
+            style = Stroke(width),
+            blendMode = blend
+        )
+        ImageEditTool.BRUSH, ImageEditTool.ERASER -> {
+            val path = Path().apply {
+                moveTo(first.x, first.y)
+                stroke.points.drop(1).forEach { point -> lineTo(point.x, point.y) }
+            }
+            drawPath(
+                path = path,
+                color = color,
+                style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                blendMode = blend
+            )
+        }
+        ImageEditTool.EYEDROPPER -> Unit
+    }
 }
