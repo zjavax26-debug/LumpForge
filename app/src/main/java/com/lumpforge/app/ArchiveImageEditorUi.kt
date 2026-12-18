@@ -214,7 +214,7 @@ internal fun ArchiveImageEditorDialog(
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .onSizeChanged { viewportSize = it }
-                        .pointerInput(bitmap, brushSize, selectedTool, selectedColor, fillTolerance, operationInProgress) {
+                        .pointerInput(bitmap, renderedBitmap, brushSize, selectedTool, selectedColor, fillTolerance, operationInProgress) {
                             if (operationInProgress) return@pointerInput
                             fun imagePoint(
                                 position: Offset,
@@ -542,6 +542,7 @@ internal fun ArchiveImageEditorDialog(
                     )
                     tools.forEach { (tool, label) ->
                         OutlinedButton(
+                            enabled = !operationInProgress,
                             onClick = { selectedTool = tool },
                             modifier = Modifier
                                 .height(38.dp)
@@ -608,7 +609,7 @@ internal fun ArchiveImageEditorDialog(
                                     else MaterialTheme.colorScheme.outline,
                                     shape = CircleShape
                                 )
-                                .clickable {
+                                .clickable(enabled = !operationInProgress) {
                                     selectedColor = color
                                     selectedTool = ImageEditTool.BRUSH
                                 }
@@ -626,7 +627,8 @@ internal fun ArchiveImageEditorDialog(
                         brushSize = it
                         saveError = null
                     },
-                    valueRange = 1f..64f
+                    valueRange = 1f..64f,
+                    enabled = !operationInProgress
                 )
 
                 Row(
@@ -689,21 +691,33 @@ internal fun ArchiveImageEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
+                        enabled = !operationInProgress,
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f)
                     ) { Text(lfText("Cancelar")) }
                     OutlinedButton(
                         enabled = strokes.isNotEmpty() && !operationInProgress,
                         onClick = {
-                            try {
-                                onSave(ArchiveImageEditor.encodePng(bitmap, strokes))
-                            } catch (error: Exception) {
-                                saveError = error.localizedMessage
-                                    ?: "No se pudo guardar el PNG editado."
+                            val bitmapToSave = renderedBitmap
+                            operationInProgress = true
+                            coroutineScope.launch {
+                                try {
+                                    val encoded = withContext(Dispatchers.Default) {
+                                        ArchiveImageEditor.encodePng(bitmapToSave)
+                                    }
+                                    onSave(encoded)
+                                } catch (error: Exception) {
+                                    saveError = error.localizedMessage
+                                        ?: "No se pudo guardar el PNG editado."
+                                } finally {
+                                    operationInProgress = false
+                                }
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text(lfText("Guardar PNG")) }
+                    ) {
+                        Text(lfText(if (operationInProgress) "Guardando PNG…" else "Guardar PNG"))
+                    }
                 }
             }
         }
