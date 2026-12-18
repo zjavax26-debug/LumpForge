@@ -67,6 +67,24 @@ class LumpArchiveReaderTest {
         assertEquals("GLOBAL", index.duplicates.single().displayName)
     }
 
+    @Test fun readsOnlyTheRequestedPrefixOfASelectedZipEntry() {
+        val file = File(folder, "preview.pk3")
+        val content = ByteArray(128 * 1024) { index ->
+            ('A'.code + index % 26).toByte()
+        }
+        createZip(file, "scripts/MAPINFO" to content)
+
+        val index = LumpArchiveReader.read(file)
+        val preview = LumpArchiveReader.readEntryPreview(
+            file,
+            index.entries.single(),
+            maxBytes = 1024
+        )
+
+        assertEquals(1024, preview.size)
+        assertEquals(content.copyOfRange(0, 1024).toList(), preview.toList())
+    }
+
     private fun createZip(file: File, vararg entries: Pair<String, ByteArray>) {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
