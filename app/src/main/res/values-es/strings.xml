@@ -313,4 +313,12 @@
     <string name="archive_image_show_grid" formatted="false">Mostrar cuadrícula</string>
     <string name="archive_image_hide_grid" formatted="false">Ocultar cuadrícula</string>
     <string name="archive_image_reset_view" formatted="false">Restablecer vista</string>
+    <string name="archive_image_line" formatted="false">Línea</string>
+    <string name="archive_image_rectangle" formatted="false">Rectángulo</string>
+    <string name="archive_image_ellipse" formatted="false">Elipse</string>
+    <string name="archive_image_eyedropper" formatted="false">Cuentagotas</string>
+    <string name="archive_image_line_active" formatted="false">Herramienta de línea activa</string>
+    <string name="archive_image_rectangle_active" formatted="false">Herramienta de rectángulo activa</string>
+    <string name="archive_image_ellipse_active" formatted="false">Herramienta de elipse activa</string>
+    <string name="archive_image_eyedropper_active" formatted="false">Cuentagotas activo: toca un píxel del PNG original.</string>
 </resources>
