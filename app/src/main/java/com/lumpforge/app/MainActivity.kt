@@ -291,6 +291,8 @@ private fun LumpForgeApp(
     var isLoadingZip by remember { mutableStateOf(false) }
     var zipFolderPrefix by remember { mutableStateOf("") }
     var selectedArchiveEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
+    var zipPreviewResult by remember { mutableStateOf<ArchivePreviewResult?>(null) }
+    var isLoadingZipPreview by remember { mutableStateOf(false) }
     var pendingZipExportEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var pendingZipExportSource by remember { mutableStateOf<File?>(null) }
     var pendingZipReplaceEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
@@ -614,6 +616,31 @@ private fun LumpForgeApp(
             zipLoadError = error.localizedMessage ?: "No se pudo leer el archivo PK3/ZIP."
         } finally {
             isLoadingZip = false
+        }
+    }
+
+    LaunchedEffect(zipBackingFile?.absolutePath, selectedArchiveEntry?.index) {
+        val source = zipBackingFile
+        val entry = selectedArchiveEntry
+        zipPreviewResult = null
+        if (source == null || entry == null) {
+            isLoadingZipPreview = false
+            return@LaunchedEffect
+        }
+
+        isLoadingZipPreview = true
+        try {
+            zipPreviewResult = withContext(Dispatchers.IO) {
+                ArchivePreviewLoader.load(source, entry, context.cacheDir)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            zipPreviewResult = ArchivePreviewResult(
+                message = error.localizedMessage ?: "Could not generate the resource preview."
+            )
+        } finally {
+            isLoadingZipPreview = false
         }
     }
 
@@ -2109,12 +2136,18 @@ private fun LumpForgeApp(
                     selectedEntry = selectedArchiveEntry,
                     currentPrefix = zipFolderPrefix,
                     statusMessage = zipStatusMessage,
-                    onOpenFolder = { zipFolderPrefix = it },
+                    preview = zipPreviewResult,
+                    previewLoading = isLoadingZipPreview,
+                    onOpenFolder = {
+                        zipFolderPrefix = it
+                        selectedArchiveEntry = null
+                    },
                     onGoUp = {
                         zipFolderPrefix = zipFolderPrefix
                             .trimEnd('/')
                             .substringBeforeLast('/', "")
                             .let { if (it.isEmpty()) "" else it + "/" }
+                        selectedArchiveEntry = null
                     },
                     onSelectEntry = { selectedArchiveEntry = it },
                     onExportEntry = { entry ->
