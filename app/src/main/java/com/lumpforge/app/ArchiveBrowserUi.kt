@@ -476,6 +476,7 @@ internal fun ArchiveTextEditorDialog(
     entryName: String,
     text: String,
     encodingName: String,
+    editorError: String?,
     onTextChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit
@@ -514,6 +515,13 @@ internal fun ArchiveTextEditorDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                editorError?.let { error ->
+                    Text(
+                        lfText(error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 OutlinedTextField(
                     value = text,
                     onValueChange = onTextChange,
