@@ -98,7 +98,7 @@ internal object ArchivePreviewLoader {
 
             return ArchivePreviewResult(
                 bitmap = bitmap,
-                message = "Image preview · ${bounds.outWidth} × ${bounds.outHeight}"
+                message = "Vista previa de imagen · ${bounds.outWidth} × ${bounds.outHeight}"
             )
         } catch (error: OutOfMemoryError) {
             return ArchivePreviewResult(
