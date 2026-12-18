@@ -313,4 +313,12 @@
     <string name="archive_image_show_grid" formatted="false">Show pixel grid</string>
     <string name="archive_image_hide_grid" formatted="false">Hide pixel grid</string>
     <string name="archive_image_reset_view" formatted="false">Reset view</string>
+    <string name="archive_image_line" formatted="false">Line</string>
+    <string name="archive_image_rectangle" formatted="false">Rectangle</string>
+    <string name="archive_image_ellipse" formatted="false">Ellipse</string>
+    <string name="archive_image_eyedropper" formatted="false">Eyedropper</string>
+    <string name="archive_image_line_active" formatted="false">Line tool active</string>
+    <string name="archive_image_rectangle_active" formatted="false">Rectangle tool active</string>
+    <string name="archive_image_ellipse_active" formatted="false">Ellipse tool active</string>
+    <string name="archive_image_eyedropper_active" formatted="false">Eyedropper: tap a pixel in the original PNG.</string>
 </resources>
