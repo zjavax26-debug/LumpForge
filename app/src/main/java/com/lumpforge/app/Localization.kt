@@ -340,6 +340,7 @@ object LumpForgeText {
         "No se pudo aplicar la herramienta." to R.string.archive_image_apply_error,
         "No se pudo reconstruir el historial de edición." to R.string.archive_image_history_error,
         "El área es demasiado compleja para rellenarla de forma segura." to R.string.archive_image_fill_complex,
+        "El bote de pintura está limitado a imágenes de 8 megapíxeles para proteger la memoria." to R.string.archive_image_fill_pixel_limit,
         "No hay memoria suficiente para preparar la vista previa." to R.string.archive_image_preview_memory,
         "No hay memoria suficiente para aplicar el cambio." to R.string.archive_image_apply_memory,
         "Línea activa" to R.string.archive_image_line_active,
