@@ -9,7 +9,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.Locale
 
 internal data class ImageEditPoint(
     val x: Float,
