@@ -629,25 +629,31 @@ internal fun ArchiveImageEditorDialog(
                                 )
                                 .clickable(enabled = !operationInProgress) {
                                     selectedColor = color
-                                    selectedTool = ImageEditTool.BRUSH
+                                    if (selectedTool == ImageEditTool.ERASER ||
+                                        selectedTool == ImageEditTool.EYEDROPPER
+                                    ) {
+                                        selectedTool = ImageEditTool.BRUSH
+                                    }
                                 }
                         )
                     }
                 }
 
-                Text(
-                    lfText("Tamaño del pincel") + ": " + brushSize.toInt() + " px",
-                    style = MaterialTheme.typography.labelSmall
-                )
-                Slider(
-                    value = brushSize,
-                    onValueChange = {
-                        brushSize = it
-                        saveError = null
-                    },
-                    valueRange = 1f..64f,
-                    enabled = !operationInProgress
-                )
+                if (selectedTool != ImageEditTool.FILL) {
+                    Text(
+                        lfText("Tamaño del pincel") + ": " + brushSize.toInt() + " px",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Slider(
+                        value = brushSize,
+                        onValueChange = {
+                            brushSize = it
+                            saveError = null
+                        },
+                        valueRange = 1f..64f,
+                        enabled = !operationInProgress
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
