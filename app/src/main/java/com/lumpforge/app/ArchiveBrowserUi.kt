@@ -441,8 +441,6 @@ internal fun ZipArchiveBrowser(
                                     fontFamily = FontFamily.Monospace
                                 )
                             }
-                        }
-                        if (preview?.text != null) {
                             OutlinedButton(
                                 enabled = !preview.truncated &&
                                     entry.size <= MAX_EDITABLE_ARCHIVE_TEXT_BYTES,
