@@ -629,26 +629,30 @@ private fun DrawScope.drawImageStroke(stroke: ImageEditStroke) {
             cap = StrokeCap.Round,
             blendMode = blend
         )
-        ImageEditTool.RECTANGLE -> drawRect(
-            color = color,
-            topLeft = Offset(min(first.x, last.x), min(first.y, last.y)),
-            size = androidx.compose.ui.geometry.Size(
-                kotlin.math.abs(last.x - first.x),
-                kotlin.math.abs(last.y - first.y)
-            ),
-            style = Stroke(width),
-            blendMode = blend
-        )
-        ImageEditTool.ELLIPSE -> drawOval(
-            color = color,
-            topLeft = Offset(min(first.x, last.x), min(first.y, last.y)),
-            size = androidx.compose.ui.geometry.Size(
-                kotlin.math.abs(last.x - first.x),
-                kotlin.math.abs(last.y - first.y)
-            ),
-            style = Stroke(width),
-            blendMode = blend
-        )
+        ImageEditTool.RECTANGLE -> imageEditBounds(stroke.points)?.let { bounds ->
+            drawRect(
+                color = color,
+                topLeft = Offset(bounds.left, bounds.top),
+                size = androidx.compose.ui.geometry.Size(
+                    bounds.right - bounds.left,
+                    bounds.bottom - bounds.top
+                ),
+                style = Stroke(width),
+                blendMode = blend
+            )
+        }
+        ImageEditTool.ELLIPSE -> imageEditBounds(stroke.points)?.let { bounds ->
+            drawOval(
+                color = color,
+                topLeft = Offset(bounds.left, bounds.top),
+                size = androidx.compose.ui.geometry.Size(
+                    bounds.right - bounds.left,
+                    bounds.bottom - bounds.top
+                ),
+                style = Stroke(width),
+                blendMode = blend
+            )
+        }
         ImageEditTool.BRUSH, ImageEditTool.ERASER -> {
             val path = Path().apply {
                 moveTo(first.x, first.y)
