@@ -49,15 +49,15 @@ internal object ArchivePreviewLoader {
     }
 
     fun load(source: File, entry: LumpArchiveEntry, cacheDirectory: File): ArchivePreviewResult {
-        require(!entry.isDirectory) { "Select a file, not a directory." }
-        require(!entry.unsafePath) { "Unsafe archive paths cannot be previewed." }
-        if (entry.size == 0L) return ArchivePreviewResult(message = "This resource is empty.")
+        require(!entry.isDirectory) { "Selecciona un archivo, no una carpeta." }
+        require(!entry.unsafePath) { "No se pueden previsualizar rutas inseguras." }
+        if (entry.size == 0L) return ArchivePreviewResult(message = "El recurso está vacío.")
 
         return when {
             isImageFileName(entry.name) -> loadImage(source, entry, cacheDirectory)
             isTextFileName(entry.name) -> loadText(source, entry)
             else -> ArchivePreviewResult(
-                message = "Preview is not available for this file type yet."
+                message = "Vista previa no disponible para este tipo de archivo todavía."
             )
         }
     }
@@ -68,7 +68,7 @@ internal object ArchivePreviewLoader {
         cacheDirectory: File
     ): ArchivePreviewResult {
         require(entry.size <= MAX_IMAGE_PREVIEW_BYTES) {
-            "Image preview is limited to 64 MB per resource."
+            "La imagen supera el límite de 64 MB para vista previa."
         }
         val temp = File.createTempFile("lumpforge-preview-", ".img", cacheDirectory)
         try {
@@ -77,7 +77,7 @@ internal object ArchivePreviewLoader {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(temp.absolutePath, bounds)
             require(bounds.outWidth > 0 && bounds.outHeight > 0) {
-                "Android could not decode this image format."
+                "Android no pudo decodificar este formato de imagen."
             }
 
             var sampleSize = 1
@@ -94,7 +94,7 @@ internal object ArchivePreviewLoader {
                     inSampleSize = sampleSize
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
-            ) ?: throw IllegalArgumentException("Android could not decode this image.")
+            ) ?: throw IllegalArgumentException("Android no pudo decodificar esta imagen.")
 
             return ArchivePreviewResult(
                 bitmap = bitmap,
@@ -102,7 +102,7 @@ internal object ArchivePreviewLoader {
             )
         } catch (error: OutOfMemoryError) {
             return ArchivePreviewResult(
-                message = "There is not enough memory to preview this image."
+                message = "No hay memoria suficiente para previsualizar esta imagen."
             )
         } finally {
             temp.delete()
@@ -117,7 +117,7 @@ internal object ArchivePreviewLoader {
         )
         val decoded = decodeText(bytes)
             ?: return ArchivePreviewResult(
-                message = "This file does not appear to contain readable text."
+                message = "Este archivo no parece contener texto legible."
             )
         return ArchivePreviewResult(
             text = decoded,
