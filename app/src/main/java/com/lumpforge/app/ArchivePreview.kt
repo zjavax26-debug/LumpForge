@@ -165,7 +165,7 @@ internal object ArchivePreviewLoader {
                 .toString()
         } catch (_: CharacterCodingException) {
             if (start != 0) return null
-            runCatching { String(bytes, charset("windows-1252")) }.getOrNull() ?: return null
+            runCatching { String(bytes, java.nio.charset.Charset.forName("windows-1252")) }.getOrNull() ?: return null
         }
 
         if (decoded.any { it == '\u0000' }) return null
