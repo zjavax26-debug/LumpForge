@@ -4204,7 +4204,7 @@ private fun readWadBytes(
     }
 }
 
-private fun lumpCategory(lumps: List<WadLump>, index: Int): String {
+internal fun lumpCategory(lumps: List<WadLump>, index: Int): String {
     val name = lumps.getOrNull(index)?.name.orEmpty().uppercase(Locale.ROOT)
     val markerNames = setOf(
         "F_START", "FF_START", "F_END", "FF_END",
