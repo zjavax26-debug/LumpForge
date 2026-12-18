@@ -289,4 +289,25 @@
     <string name="archive_text_content" formatted="false">Resource content</string>
     <string name="archive_text_characters" formatted="false">characters</string>
     <string name="archive_text_limit" formatted="false">Only complete text resources up to 256 KB can be edited.</string>
+    <string name="archive_image_edit" formatted="false">Edit image</string>
+    <string name="archive_image_brush" formatted="false">Brush</string>
+    <string name="archive_image_eraser" formatted="false">Eraser</string>
+    <string name="archive_image_brush_active" formatted="false">Brush active</string>
+    <string name="archive_image_eraser_active" formatted="false">Eraser active</string>
+    <string name="archive_image_brush_size" formatted="false">Brush size</string>
+    <string name="archive_image_undo" formatted="false">Undo</string>
+    <string name="archive_image_redo" formatted="false">Redo</string>
+    <string name="archive_image_save" formatted="false">Save PNG</string>
+    <string name="archive_image_preserve" formatted="false">Transparency and original dimensions are preserved.</string>
+    <string name="archive_image_loading" formatted="false">Preparing PNG image…</string>
+    <string name="archive_image_limit" formatted="false">PNG editing is limited to 64 MB per resource.</string>
+    <string name="archive_image_png_only" formatted="false">Direct image editing is available for PNG files.</string>
+    <string name="archive_image_png_safe" formatted="false">Direct image editing is available for safe PNG files.</string>
+    <string name="archive_image_invalid_png" formatted="false">The resource has a PNG extension, but its contents are not a valid PNG.</string>
+    <string name="archive_image_dimensions" formatted="false">Android could not read the PNG dimensions.</string>
+    <string name="archive_image_dimensions_limit" formatted="false">The image exceeds the editing limit of 4096 px per side and 16 megapixels.</string>
+    <string name="archive_image_decode" formatted="false">Android could not decode the original PNG.</string>
+    <string name="archive_image_memory" formatted="false">There is not enough memory to prepare the image.</string>
+    <string name="archive_image_encode" formatted="false">Android could not encode the edited image as PNG.</string>
+    <string name="archive_image_save_error" formatted="false">Could not save the edited PNG.</string>
 </resources>
