@@ -271,4 +271,16 @@
     <string name="replace_lump" formatted="false">Reemplazar lump</string>
     <string name="archive_wad_overwrite_note" formatted="false">Al sobrescribir un WAD, LumpForge conserva los demás lumps, su orden y los duplicados que decidas mantener.</string>
     <string name="archive_saf_backup_note" formatted="false">En modo normal, primero se crea una copia .bk junto al archivo. Si la escritura falla, LumpForge intenta restaurar el original.</string>
+    <string name="archive_preview" formatted="false">Vista previa</string>
+    <string name="archive_preview_select" formatted="false">Selecciona una imagen o un archivo de texto compatible.</string>
+    <string name="archive_preview_unavailable" formatted="false">Vista previa no disponible para este tipo de archivo todavía.</string>
+    <string name="archive_preview_empty" formatted="false">El recurso está vacío.</string>
+    <string name="archive_preview_select_file" formatted="false">Selecciona un archivo, no una carpeta.</string>
+    <string name="archive_preview_unsafe" formatted="false">No se pueden previsualizar rutas inseguras.</string>
+    <string name="archive_preview_image_limit" formatted="false">La imagen supera el límite de 64 MB para vista previa.</string>
+    <string name="archive_preview_decode" formatted="false">Android no pudo decodificar este formato de imagen.</string>
+    <string name="archive_preview_memory" formatted="false">No hay memoria suficiente para previsualizar esta imagen.</string>
+    <string name="archive_preview_text_error" formatted="false">Este archivo no parece contener texto legible.</string>
+    <string name="archive_preview_error" formatted="false">No se pudo generar la vista previa del recurso.</string>
+    <string name="archive_preview_truncated" formatted="false">La vista previa muestra solamente los primeros 512 KB.</string>
 </resources>
