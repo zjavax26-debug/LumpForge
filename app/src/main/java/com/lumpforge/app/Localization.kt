@@ -310,6 +310,19 @@ object LumpForgeText {
         "Copia de archivo guardada." to R.string.archive_copy_saved,
         "Archivo sobrescrito." to R.string.archive_overwritten,
         "Archivo sobrescrito. Respaldo: " to R.string.archive_overwritten_backup_prefix,
+        "Vista previa" to R.string.archive_preview,
+        "Selecciona una imagen o un archivo de texto compatible." to R.string.archive_preview_select,
+        "Vista previa no disponible para este tipo de archivo todavía." to R.string.archive_preview_unavailable,
+        "El recurso está vacío." to R.string.archive_preview_empty,
+        "Selecciona un archivo, no una carpeta." to R.string.archive_preview_select_file,
+        "No se pueden previsualizar rutas inseguras." to R.string.archive_preview_unsafe,
+        "La imagen supera el límite de 64 MB para vista previa." to R.string.archive_preview_image_limit,
+        "Android no pudo decodificar este formato de imagen." to R.string.archive_preview_decode,
+        "Android no pudo decodificar esta imagen." to R.string.archive_preview_decode,
+        "No hay memoria suficiente para previsualizar esta imagen." to R.string.archive_preview_memory,
+        "Este archivo no parece contener texto legible." to R.string.archive_preview_text_error,
+        "No se pudo generar la vista previa del recurso." to R.string.archive_preview_error,
+        "La vista previa muestra solamente los primeros 512 KB." to R.string.archive_preview_truncated,
         "Exportar lump" to R.string.export_lump,
         "Reemplazar lump" to R.string.replace_lump,
         "Al sobrescribir un WAD, LumpForge conserva los demás lumps, su orden y los duplicados que decidas mantener." to R.string.archive_wad_overwrite_note,
@@ -325,6 +338,7 @@ object LumpForgeText {
         Regex("^(\\d+) elementos$").matchEntire(source)?.let { return "${it.groupValues[1]} items" }
         fun starts(prefix: String, english: String): String? =
             if (source.startsWith(prefix)) english + source.removePrefix(prefix) else null
+        starts("Vista previa de imagen · ", "Image preview · ")?.let { return it }
         starts("Índice: ", "Index: ")?.let { return it }
         starts("Offset: ", "Offset: ")?.let { return it }
         starts("Tamaño: ", "Size: ")?.let { return it }
