@@ -293,6 +293,11 @@ private fun LumpForgeApp(
     var selectedArchiveEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var zipPreviewResult by remember { mutableStateOf<ArchivePreviewResult?>(null) }
     var isLoadingZipPreview by remember { mutableStateOf(false) }
+    var showZipTextEditor by remember { mutableStateOf(false) }
+    var zipTextEditorEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
+    var zipTextEditorDraft by remember { mutableStateOf("") }
+    var zipTextEditorEncoding by remember { mutableStateOf("UTF-8") }
+    var zipTextEditorBom by remember { mutableStateOf(byteArrayOf()) }
     var pendingZipExportEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var pendingZipExportSource by remember { mutableStateOf<File?>(null) }
     var pendingZipReplaceEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
@@ -619,7 +624,7 @@ private fun LumpForgeApp(
         }
     }
 
-    LaunchedEffect(zipBackingFile?.absolutePath, selectedArchiveEntry?.index) {
+    LaunchedEffect(zipBackingFile?.absolutePath, zipArchive, selectedArchiveEntry?.index) {
         val source = zipBackingFile
         val entry = selectedArchiveEntry
         zipPreviewResult = null
@@ -1166,6 +1171,55 @@ private fun LumpForgeApp(
             pendingZipOriginalDocument = null
                 pendingZipReplacementBytes = null
             }
+        }
+    }
+
+    fun openZipTextEditor(entry: LumpArchiveEntry, preview: ArchivePreviewResult) {
+        if (preview.text == null || preview.truncated ||
+            entry.size > MAX_EDITABLE_ARCHIVE_TEXT_BYTES || entry.unsafePath
+        ) {
+            zipLoadError = "Solo se pueden editar textos completos de hasta 256 KB."
+            return
+        }
+        zipTextEditorEntry = entry
+        zipTextEditorDraft = preview.text
+        zipTextEditorEncoding = preview.textEncodingName
+        zipTextEditorBom = preview.textByteOrderMark.copyOf()
+        showZipTextEditor = true
+    }
+
+    fun queueZipTextEdit() {
+        val entry = zipTextEditorEntry ?: return
+        val source = zipBackingFile
+        if (source == null) {
+            zipLoadError = "El archivo PK3/ZIP ya no está disponible."
+            showZipTextEditor = false
+            return
+        }
+        try {
+            val replacement = ArchiveTextCodec.encode(
+                text = zipTextEditorDraft,
+                encodingName = zipTextEditorEncoding,
+                byteOrderMark = zipTextEditorBom
+            )
+            pendingZipReplaceEntry = entry
+            pendingZipReplaceSource = source
+            pendingZipOriginalFile = openedZip?.directFile
+            pendingZipOriginalDocument = openedZip?.document
+            pendingZipReplacementBytes = replacement
+            showZipTextEditor = false
+
+            val hasDuplicates = zipArchive?.duplicates?.any {
+                entry.index in it.entryIndices
+            } == true
+            if (hasDuplicates) {
+                showZipDuplicateDialog = true
+            } else {
+                preserveZipDuplicates = true
+                showZipSaveDialog = true
+            }
+        } catch (error: Exception) {
+            zipLoadError = error.localizedMessage ?: "No se pudo preparar el texto editado."
         }
     }
 
@@ -2172,6 +2226,9 @@ private fun LumpForgeApp(
                             pendingZipOriginalDocument = openedZip?.document
                             zipReplacementPicker.launch(arrayOf("*/*"))
                         }
+                    },
+                    onEditEntry = { entry, preview ->
+                        openZipTextEditor(entry, preview)
                     }
                 )
 
@@ -2429,6 +2486,25 @@ private fun LumpForgeApp(
                 }
             }
         )
+    }
+
+    if (showZipTextEditor) {
+        val editorEntry = zipTextEditorEntry
+        if (editorEntry != null) {
+            ArchiveTextEditorDialog(
+                entryName = editorEntry.name,
+                text = zipTextEditorDraft,
+                encodingName = zipTextEditorEncoding,
+                onTextChange = { zipTextEditorDraft = it },
+                onDismiss = {
+                    showZipTextEditor = false
+                    zipTextEditorEntry = null
+                    zipTextEditorDraft = ""
+                    zipTextEditorBom = byteArrayOf()
+                },
+                onSave = { queueZipTextEdit() }
+            )
+        }
     }
 
     if (showZipDuplicateDialog) {
