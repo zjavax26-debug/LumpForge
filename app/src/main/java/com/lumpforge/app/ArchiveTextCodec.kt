@@ -65,6 +65,9 @@ internal object ArchiveTextCodec {
     fun encode(text: String, encodingName: String, byteOrderMark: ByteArray): ByteArray {
         val charset = runCatching { Charset.forName(encodingName) }
             .getOrDefault(StandardCharsets.UTF_8)
+        require(charset.newEncoder().canEncode(text)) {
+            "El texto contiene caracteres que no admite la codificación original (" + encodingName + ")."
+        }
         val textBytes = text.toByteArray(charset)
         return if (byteOrderMark.isEmpty()) {
             textBytes
