@@ -283,4 +283,10 @@
     <string name="archive_preview_text_error" formatted="false">This file does not appear to contain readable text.</string>
     <string name="archive_preview_error" formatted="false">Could not generate the resource preview.</string>
     <string name="archive_preview_truncated" formatted="false">Preview shows only the first 512 KB.</string>
+    <string name="archive_text_edit" formatted="false">Edit text</string>
+    <string name="archive_text_save" formatted="false">Save changes</string>
+    <string name="archive_text_encoding" formatted="false">Preserved encoding: </string>
+    <string name="archive_text_content" formatted="false">Resource content</string>
+    <string name="archive_text_characters" formatted="false">characters</string>
+    <string name="archive_text_limit" formatted="false">Only complete text resources up to 256 KB can be edited.</string>
 </resources>
