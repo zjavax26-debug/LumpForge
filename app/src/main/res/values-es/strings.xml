@@ -321,4 +321,13 @@
     <string name="archive_image_rectangle_active" formatted="false">Herramienta de rectángulo activa</string>
     <string name="archive_image_ellipse_active" formatted="false">Herramienta de elipse activa</string>
     <string name="archive_image_eyedropper_active" formatted="false">Cuentagotas activo: toca un píxel del PNG original.</string>
+    <string name="archive_image_fill" formatted="false">Bote de pintura</string>
+    <string name="archive_image_fill_active" formatted="false">Bote de pintura activo</string>
+    <string name="archive_image_fill_tolerance" formatted="false">Tolerancia del relleno</string>
+    <string name="archive_image_applying" formatted="false">Aplicando cambio…</string>
+    <string name="archive_image_apply_error" formatted="false">No se pudo aplicar la herramienta.</string>
+    <string name="archive_image_history_error" formatted="false">No se pudo reconstruir el historial de edición.</string>
+    <string name="archive_image_fill_complex" formatted="false">El área es demasiado compleja para rellenarla de forma segura.</string>
+    <string name="archive_image_preview_memory" formatted="false">No hay memoria suficiente para preparar la vista previa.</string>
+    <string name="archive_image_apply_memory" formatted="false">No hay memoria suficiente para aplicar el cambio.</string>
 </resources>
