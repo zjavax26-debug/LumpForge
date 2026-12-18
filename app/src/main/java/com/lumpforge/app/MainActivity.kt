@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +81,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
@@ -366,6 +368,7 @@ private fun LumpForgeApp(
     var wadIndexError by remember { mutableStateOf<String?>(null) }
     var selectedLump by remember { mutableStateOf<WadLump?>(null) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var wadTextPreview by remember { mutableStateOf<ArchivePreviewResult?>(null) }
     var mapPreviewData by remember { mutableStateOf<WadMapPreviewData?>(null) }
     var previewMessage by remember { mutableStateOf("Selecciona un recurso para intentar previsualizarlo.") }
     var loadedBaseWads by remember { mutableStateOf<List<LoadedBaseWad>>(emptyList()) }
@@ -1175,7 +1178,7 @@ private fun LumpForgeApp(
         }
     }
 
-    fun openZipTextEditor(entry: LumpArchiveEntry, preview: ArchivePreviewResult) {
+    fun openArchiveTextEditor(entry: LumpArchiveEntry, preview: ArchivePreviewResult) {
         if (preview.text == null || preview.truncated ||
             entry.size > MAX_EDITABLE_ARCHIVE_TEXT_BYTES || entry.unsafePath
         ) {
@@ -1192,9 +1195,10 @@ private fun LumpForgeApp(
 
     fun queueZipTextEdit() {
         val entry = zipTextEditorEntry ?: return
-        val source = zipBackingFile
+        val isWadArchive = openedWad != null
+        val source = if (isWadArchive) wadBackingFile else zipBackingFile
         if (source == null) {
-            zipLoadError = "El archivo PK3/ZIP ya no está disponible."
+            zipLoadError = "El archivo de archivo ya no está disponible."
             showZipTextEditor = false
             return
         }
@@ -1206,12 +1210,13 @@ private fun LumpForgeApp(
             )
             pendingZipReplaceEntry = entry
             pendingZipReplaceSource = source
-            pendingZipOriginalFile = openedZip?.directFile
-            pendingZipOriginalDocument = openedZip?.document
+            pendingZipOriginalFile = if (isWadArchive) openedWad?.directFile else openedZip?.directFile
+            pendingZipOriginalDocument = if (isWadArchive) openedWad?.document else openedZip?.document
             pendingZipReplacementBytes = replacement
             showZipTextEditor = false
 
-            val hasDuplicates = zipArchive?.duplicates?.any {
+            val activeIndex = if (isWadArchive) wadArchiveIndex else zipArchive
+            val hasDuplicates = activeIndex?.duplicates?.any {
                 entry.index in it.entryIndices
             } == true
             if (hasDuplicates) {
@@ -1679,12 +1684,15 @@ private fun LumpForgeApp(
         selectedTexture?.name,
         selectedTexture?.sourceLump,
         wadArchive?.lumps?.size,
+        wadBackingFile?.absolutePath,
+        wadArchiveIndex,
         loadedBaseWads.map { it.file.document.uri.toString() }
     ) {
         val wad = openedWad
         val lump = selectedLump
         val archive = wadArchive
         previewBitmap = null
+        wadTextPreview = null
         mapPreviewData = null
 
         if (wad == null || lump == null || archive == null) {
@@ -1963,7 +1971,28 @@ private fun LumpForgeApp(
             } else if (category == "Script") {
                 wadTextures = emptyList()
                 selectedTexture = null
-                previewMessage = "Este recurso contiene datos de script y no es una imagen."
+                musicMidiBytes = null
+                musicDetails = null
+                previewMessage = "Leyendo recurso de texto…"
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val source = wadBackingFile
+                            ?: throw IllegalStateException("El WAD todavía no está preparado para leer recursos.")
+                        val entry = wadArchiveIndex?.entries?.getOrNull(lump.index)
+                            ?: throw IllegalStateException("No se encontró el lump en el índice del WAD.")
+                        ArchivePreviewLoader.load(source, entry, context.cacheDir)
+                    }
+                    wadTextPreview = result
+                    previewMessage = result.message ?: if (result.text != null) {
+                        "Vista previa de texto · ${result.textEncodingName}"
+                    } else {
+                        "Este recurso no contiene texto legible."
+                    }
+                } catch (error: Exception) {
+                    wadTextPreview = null
+                    previewMessage = error.localizedMessage
+                        ?: "No se pudo leer el recurso de texto."
+                }
             } else {
                 wadTextures = emptyList()
                 selectedTexture = null
@@ -2230,7 +2259,7 @@ private fun LumpForgeApp(
                         }
                     },
                     onEditEntry = { entry, preview ->
-                        openZipTextEditor(entry, preview)
+                        openArchiveTextEditor(entry, preview)
                     }
                 )
 
@@ -2258,6 +2287,15 @@ private fun LumpForgeApp(
                     WadContents(
                         lumps = wadArchive!!.lumps,
                         selectedLump = selectedLump,
+                        textPreview = wadTextPreview,
+                        onEditText = { lump, preview ->
+                            val entry = wadArchiveIndex?.entries?.getOrNull(lump.index)
+                            if (entry != null) {
+                                openArchiveTextEditor(entry, preview)
+                            } else {
+                                zipLoadError = "No se pudo localizar el recurso para editarlo."
+                            }
+                        },
                         previewBitmap = previewBitmap,
                         mapPreviewData = mapPreviewData,
                         previewMessage = previewMessage,
@@ -2880,6 +2918,8 @@ private fun LumpForgeApp(
 private fun WadContents(
     lumps: List<WadLump>,
     selectedLump: WadLump?,
+    textPreview: ArchivePreviewResult?,
+    onEditText: (WadLump, ArchivePreviewResult) -> Unit,
     canExportArchiveEntry: Boolean,
     canReplaceArchiveEntry: Boolean,
     archiveActionStatus: String?,
@@ -2907,6 +2947,7 @@ private fun WadContents(
 ) {
     var showTexturePicker by remember { mutableStateOf(false) }
     val lumpListState = remember(lumps) { LazyListState() }
+    val detailMaxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.46f
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -2971,7 +3012,10 @@ private fun WadContents(
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .heightIn(max = detailMaxHeight)
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(lfText("Recurso seleccionado"), fontWeight = FontWeight.SemiBold)
@@ -2997,6 +3041,46 @@ private fun WadContents(
                             onClick = { onReplaceArchiveEntry(lump) },
                             modifier = Modifier.weight(1f)
                         ) { Text(lfText("Reemplazar lump")) }
+                    }
+                    if (textPreview?.text != null) {
+                        OutlinedButton(
+                            enabled = !textPreview.truncated &&
+                                lump.size <= MAX_EDITABLE_ARCHIVE_TEXT_BYTES,
+                            onClick = { onEditText(lump, textPreview) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(lfText("Editar texto"))
+                        }
+                        if (textPreview.truncated ||
+                            lump.size > MAX_EDITABLE_ARCHIVE_TEXT_BYTES
+                        ) {
+                            Text(
+                                lfText("Solo se pueden editar textos completos de hasta 256 KB."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            lfText("Vista previa de texto · ${textPreview.textEncodingName}"),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        SelectionContainer {
+                            Text(
+                                text = textPreview.text,
+                                modifier = Modifier
+                                    .heightIn(max = 180.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        if (textPreview.truncated) {
+                            Text(
+                                lfText("La vista previa muestra solamente los primeros 512 KB."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     if (lumpCategory(lumps, lump.index) == "Sonido") {
                         OutlinedButton(
@@ -4153,7 +4237,8 @@ private fun lumpCategory(lumps: List<WadLump>, index: Int): String {
         name in setOf("THINGS", "LINEDEFS", "SIDEDEFS", "VERTEXES",
             "SEGS", "SSECTORS", "NODES", "SECTORS", "REJECT", "BLOCKMAP") -> "Datos de mapa"
         name in setOf("BEHAVIOR", "SCRIPTS", "SCRIPT") ||
-            name.endsWith(".ACS") -> "Script"
+            name.endsWith(".ACS") ||
+            (name != "TEXTURES" && ArchivePreviewLoader.isTextFileName(name)) -> "Script"
         name.startsWith("DS") -> "Sonido"
         name.startsWith("D_") -> "Música"
         name.startsWith("PLAY") || name.startsWith("TROO") ||
