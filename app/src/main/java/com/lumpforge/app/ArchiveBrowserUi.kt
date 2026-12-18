@@ -248,7 +248,8 @@ internal fun ZipArchiveBrowser(
     onSelectEntry: (LumpArchiveEntry) -> Unit,
     onExportEntry: (LumpArchiveEntry) -> Unit,
     onReplaceEntry: (LumpArchiveEntry) -> Unit,
-    onEditEntry: (LumpArchiveEntry, ArchivePreviewResult) -> Unit
+    onEditEntry: (LumpArchiveEntry, ArchivePreviewResult) -> Unit,
+    onEditImage: (LumpArchiveEntry) -> Unit
 ) {
     val rows = remember(archive, currentPrefix) {
         buildArchiveBrowserRows(archive, currentPrefix)
@@ -398,6 +399,25 @@ internal fun ZipArchiveBrowser(
                             onClick = { onReplaceEntry(entry) },
                             modifier = Modifier.weight(1f)
                         ) { Text(lfText("Reemplazar")) }
+                    }
+                    if (preview?.bitmap != null &&
+                        ArchiveImageEditor.isSupportedPngName(entry.name)
+                    ) {
+                        OutlinedButton(
+                            enabled = !entry.unsafePath &&
+                                entry.size in 1L..ArchiveImageEditor.MAX_IMAGE_BYTES,
+                            onClick = { onEditImage(entry) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(lfText("Editar imagen"))
+                        }
+                        if (entry.size > ArchiveImageEditor.MAX_IMAGE_BYTES) {
+                            Text(
+                                lfText("El PNG supera el límite de 64 MB para edición."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     if (preview?.text != null) {
                         OutlinedButton(
