@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,24 +16,31 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import java.io.File
 import java.util.Locale
 
@@ -240,7 +249,8 @@ internal fun ZipArchiveBrowser(
     onGoUp: () -> Unit,
     onSelectEntry: (LumpArchiveEntry) -> Unit,
     onExportEntry: (LumpArchiveEntry) -> Unit,
-    onReplaceEntry: (LumpArchiveEntry) -> Unit
+    onReplaceEntry: (LumpArchiveEntry) -> Unit,
+    onEditEntry: (LumpArchiveEntry, ArchivePreviewResult) -> Unit
 ) {
     val rows = remember(archive, currentPrefix) {
         buildArchiveBrowserRows(archive, currentPrefix)
@@ -434,12 +444,112 @@ internal fun ZipArchiveBrowser(
                                 )
                             }
                         }
+                        if (preview?.text != null) {
+                            OutlinedButton(
+                                enabled = !preview.truncated &&
+                                    entry.size <= MAX_EDITABLE_ARCHIVE_TEXT_BYTES,
+                                onClick = { onEditEntry(entry, preview) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(lfText("Editar texto"))
+                            }
+                            if (entry.size > MAX_EDITABLE_ARCHIVE_TEXT_BYTES || preview.truncated) {
+                                Text(
+                                    lfText("Solo se pueden editar textos completos de hasta 256 KB."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                         else -> Text(
                             lfText(preview?.message ?: "Selecciona una imagen o un archivo de texto compatible."),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+internal fun ArchiveTextEditorDialog(
+    entryName: String,
+    text: String,
+    encodingName: String,
+    onTextChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit
+) {
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.96f)
+                .height(screenHeight * 0.88f),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    lfText("Editar texto"),
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    entryName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2
+                )
+                Text(
+                    lfText("Codificación conservada: ") + encodingName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    minLines = 10,
+                    maxLines = Int.MAX_VALUE,
+                    placeholder = { Text(lfText("Contenido del recurso")) }
+                )
+                Text(
+                    text = text.length.toString() + " " + lfText("caracteres"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(lfText("Cancelar"))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = onSave,
+                        enabled = text.isNotEmpty()
+                    ) {
+                        Text(lfText("Guardar cambios"))
                     }
                 }
             }
