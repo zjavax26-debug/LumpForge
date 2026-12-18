@@ -80,7 +80,8 @@ internal fun ArchiveImageEditorDialog(
                 ?: throw IllegalStateException("No hay memoria suficiente para preparar la vista previa.")
         )
     }
-    val imageBitmap = remember(renderedBitmap) { renderedBitmap.asImageBitmap() }
+    var previewRevision by remember(bitmap) { mutableStateOf(0) }
+    val imageBitmap = remember(renderedBitmap, previewRevision) { renderedBitmap.asImageBitmap() }
     val coroutineScope = rememberCoroutineScope()
     var operationInProgress by remember(bitmap) { mutableStateOf(false) }
     var strokes by remember(bitmap) { mutableStateOf(emptyList<ImageEditStroke>()) }
@@ -126,20 +127,33 @@ internal fun ArchiveImageEditorDialog(
         operationInProgress = true
         coroutineScope.launch {
             try {
-                val nextBitmap = withContext(Dispatchers.Default) {
-                    val copy = source.copy(Bitmap.Config.ARGB_8888, true)
-                        ?: throw IllegalStateException("No hay memoria suficiente para aplicar el cambio.")
-                    try {
-                        ArchiveImageEditor.applyStroke(copy, operation)
-                        copy
-                    } catch (error: Exception) {
-                        copy.recycle()
-                        throw error
+                if (operation.tool == ImageEditTool.FILL) {
+                    val changedPixels = withContext(Dispatchers.Default) {
+                        // The active preview is already a private bitmap copy. Flood fill
+                        // works in a pixel buffer and writes it back only after success.
+                        ArchiveImageEditor.applyStroke(source, operation)
                     }
+                    if (changedPixels > 0) {
+                        previewRevision++
+                        strokes = strokes + operation
+                        redoStrokes = emptyList()
+                    }
+                } else {
+                    val nextBitmap = withContext(Dispatchers.Default) {
+                        val copy = source.copy(Bitmap.Config.ARGB_8888, true)
+                            ?: throw IllegalStateException("No hay memoria suficiente para aplicar el cambio.")
+                        try {
+                            ArchiveImageEditor.applyStroke(copy, operation)
+                            copy
+                        } catch (error: Exception) {
+                            copy.recycle()
+                            throw error
+                        }
+                    }
+                    renderedBitmap = nextBitmap
+                    strokes = strokes + operation
+                    redoStrokes = emptyList()
                 }
-                renderedBitmap = nextBitmap
-                strokes = strokes + operation
-                redoStrokes = emptyList()
                 saveError = null
             } catch (error: Exception) {
                 saveError = error.localizedMessage ?: "No se pudo aplicar la herramienta."
