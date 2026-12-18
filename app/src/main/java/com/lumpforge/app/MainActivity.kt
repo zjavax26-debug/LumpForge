@@ -296,6 +296,14 @@ private fun LumpForgeApp(
     var zipPreviewResult by remember { mutableStateOf<ArchivePreviewResult?>(null) }
     var isLoadingZipPreview by remember { mutableStateOf(false) }
     var showZipTextEditor by remember { mutableStateOf(false) }
+    var showZipImageEditor by remember { mutableStateOf(false) }
+    var isLoadingZipImageEditor by remember { mutableStateOf(false) }
+    var zipImageEditorEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
+    var zipImageEditorBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var zipImageEditorSource by remember { mutableStateOf<File?>(null) }
+    var zipImageEditorOriginalFile by remember { mutableStateOf<File?>(null) }
+    var zipImageEditorOriginalDocument by remember { mutableStateOf<DocumentFile?>(null) }
+    var zipImageEditorHasDuplicates by remember { mutableStateOf(false) }
     var zipTextEditorEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var zipTextEditorDraft by remember { mutableStateOf("") }
     var zipTextEditorEncoding by remember { mutableStateOf("UTF-8") }
@@ -665,6 +673,7 @@ private fun LumpForgeApp(
             audioEngineClient = null
             activeMidiFile?.delete()
             zipOwnedCacheFile?.delete()
+            zipImageEditorBitmap?.recycle()
         }
     }
 
@@ -1175,6 +1184,77 @@ private fun LumpForgeApp(
             pendingZipOriginalDocument = null
                 pendingZipReplacementBytes = null
             }
+        }
+    }
+
+    fun closeArchiveImageEditor() {
+        showZipImageEditor = false
+        isLoadingZipImageEditor = false
+        zipImageEditorBitmap?.recycle()
+        zipImageEditorBitmap = null
+        zipImageEditorEntry = null
+        zipImageEditorSource = null
+        zipImageEditorOriginalFile = null
+        zipImageEditorOriginalDocument = null
+        zipImageEditorHasDuplicates = false
+    }
+
+    fun openArchiveImageEditor(entry: LumpArchiveEntry) {
+        val source = zipBackingFile
+        if (source == null) {
+            zipLoadError = "El archivo PK3/ZIP ya no está disponible."
+            return
+        }
+        if (!ArchiveImageEditor.isSupportedPngName(entry.name) || entry.unsafePath) {
+            zipLoadError = "La edición directa de imágenes está disponible para archivos PNG seguros."
+            return
+        }
+        zipImageEditorBitmap?.recycle()
+        zipImageEditorBitmap = null
+        zipImageEditorEntry = entry
+        zipImageEditorSource = source
+        zipImageEditorOriginalFile = openedZip?.directFile
+        zipImageEditorOriginalDocument = openedZip?.document
+        zipImageEditorHasDuplicates = zipArchive?.duplicates?.any {
+            entry.index in it.entryIndices
+        } == true
+        isLoadingZipImageEditor = true
+        showZipImageEditor = true
+        coroutineScope.launch {
+            try {
+                zipImageEditorBitmap = withContext(Dispatchers.IO) {
+                    ArchiveImageEditor.load(source, entry)
+                }
+            } catch (error: Exception) {
+                zipLoadError = error.localizedMessage
+                    ?: "No se pudo abrir el PNG en el editor."
+                closeArchiveImageEditor()
+            } finally {
+                isLoadingZipImageEditor = false
+            }
+        }
+    }
+
+    fun queueZipImageEdit(replacement: ByteArray) {
+        val entry = zipImageEditorEntry ?: return
+        val source = zipImageEditorSource
+        if (source == null) {
+            zipLoadError = "El archivo PK3/ZIP ya no está disponible."
+            closeArchiveImageEditor()
+            return
+        }
+        pendingZipReplaceEntry = entry
+        pendingZipReplaceSource = source
+        pendingZipOriginalFile = zipImageEditorOriginalFile
+        pendingZipOriginalDocument = zipImageEditorOriginalDocument
+        pendingZipReplacementBytes = replacement
+        val hasDuplicates = zipImageEditorHasDuplicates
+        closeArchiveImageEditor()
+        if (hasDuplicates) {
+            showZipDuplicateDialog = true
+        } else {
+            preserveZipDuplicates = true
+            showZipSaveDialog = true
         }
     }
 
@@ -2260,6 +2340,10 @@ private fun LumpForgeApp(
                     },
                     onEditEntry = { entry, preview ->
                         openArchiveTextEditor(entry, preview)
+                    },
+                    onEditImage = { entry ->
+                        zipLoadError = null
+                        openArchiveImageEditor(entry)
                     }
                 )
 
@@ -2549,6 +2633,40 @@ private fun LumpForgeApp(
                 },
                 onSave = { queueZipTextEdit() }
             )
+        }
+    }
+
+    if (showZipImageEditor) {
+        val editorEntry = zipImageEditorEntry
+        val editorBitmap = zipImageEditorBitmap
+        if (editorEntry != null && editorBitmap != null) {
+            ArchiveImageEditorDialog(
+                entryName = editorEntry.name,
+                bitmap = editorBitmap,
+                onDismiss = { closeArchiveImageEditor() },
+                onSave = { bytes -> queueZipImageEdit(bytes) }
+            )
+        } else if (isLoadingZipImageEditor) {
+            Dialog(
+                onDismissRequest = { closeArchiveImageEditor() },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(0.82f),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 8.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text(lfText("Preparando imagen PNG…"))
+                    }
+                }
+            }
         }
     }
 
