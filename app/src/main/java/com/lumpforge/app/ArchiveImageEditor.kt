@@ -362,14 +362,21 @@ internal object ArchiveImageEditor {
         }
     }
 
+    fun encodePng(bitmap: Bitmap): ByteArray {
+        require(!bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
+            "La imagen editada ya no está disponible."
+        }
+        val output = ByteArrayOutputStream()
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+            "Android no pudo codificar la imagen editada como PNG."
+        }
+        return output.toByteArray()
+    }
+
     fun encodePng(original: Bitmap, strokes: List<ImageEditStroke>): ByteArray {
         val edited = renderPreview(original, strokes)
         try {
-            val output = ByteArrayOutputStream()
-            check(edited.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                "Android no pudo codificar la imagen editada como PNG."
-            }
-            return output.toByteArray()
+            return encodePng(edited)
         } finally {
             edited.recycle()
         }
