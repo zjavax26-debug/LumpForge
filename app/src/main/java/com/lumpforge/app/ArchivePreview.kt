@@ -3,17 +3,15 @@ package com.lumpforge.app
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
-import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 internal data class ArchivePreviewResult(
     val bitmap: Bitmap? = null,
     val text: String? = null,
     val message: String? = null,
-    val truncated: Boolean = false
+    val truncated: Boolean = false,
+    val textEncodingName: String = "UTF-8",
+    val textByteOrderMark: ByteArray = byteArrayOf()
 )
 
 internal object ArchivePreviewLoader {
@@ -115,66 +113,15 @@ internal object ArchivePreviewLoader {
             entry,
             MAX_TEXT_PREVIEW_BYTES
         )
-        val decoded = decodeText(bytes)
+        val decoded = ArchiveTextCodec.decode(bytes)
             ?: return ArchivePreviewResult(
                 message = "Este archivo no parece contener texto legible."
             )
         return ArchivePreviewResult(
-            text = decoded,
-            truncated = entry.size > bytes.size.toLong()
+            text = decoded.text,
+            truncated = entry.size > bytes.size.toLong(),
+            textEncodingName = decoded.encodingName,
+            textByteOrderMark = decoded.byteOrderMark
         )
-    }
-
-    private fun decodeText(bytes: ByteArray): String? {
-        if (bytes.isEmpty()) return ""
-
-        val charset: java.nio.charset.Charset
-        val start: Int
-        when {
-            bytes.size >= 3 &&
-                bytes[0] == 0xEF.toByte() &&
-                bytes[1] == 0xBB.toByte() &&
-                bytes[2] == 0xBF.toByte() -> {
-                charset = StandardCharsets.UTF_8
-                start = 3
-            }
-            bytes.size >= 2 &&
-                bytes[0] == 0xFF.toByte() &&
-                bytes[1] == 0xFE.toByte() -> {
-                charset = StandardCharsets.UTF_16LE
-                start = 2
-            }
-            bytes.size >= 2 &&
-                bytes[0] == 0xFE.toByte() &&
-                bytes[1] == 0xFF.toByte() -> {
-                charset = StandardCharsets.UTF_16BE
-                start = 2
-            }
-            else -> {
-                charset = StandardCharsets.UTF_8
-                start = 0
-            }
-        }
-
-        val slice = bytes.copyOfRange(start, bytes.size)
-        val decoded = try {
-            charset.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(slice))
-                .toString()
-        } catch (_: CharacterCodingException) {
-            if (start != 0) return null
-            runCatching { String(bytes, java.nio.charset.Charset.forName("windows-1252")) }.getOrNull() ?: return null
-        }
-
-        if (decoded.any { it == '\u0000' }) return null
-        val controlCount = decoded.count {
-            it.code < 0x20 && it != '\n' && it != '\r' && it != '\t' && it != '\u000C'
-        }
-        if (decoded.isNotEmpty() && controlCount.toDouble() / decoded.length.toDouble() > 0.02) {
-            return null
-        }
-        return decoded
     }
 }
