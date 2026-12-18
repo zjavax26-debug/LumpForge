@@ -218,20 +218,19 @@ class ArchiveImageEditorTest {
     }
 
     @Test
-    fun floodFillCanRecolorToASimilarShadeInsideTolerance() {
+    fun floodFillCanRecolorToASimilarShadeInsideToleranceWithoutRevisitingRows() {
         val target = 0xFF101010.toInt()
         val replacement = 0xFF121212.toInt()
-        val pixels = intArrayOf(target, target, 0xFFFFFFFF.toInt())
+        val pixels = intArrayOf(target, target, target, target)
 
         val changed = floodFillPixels(
-            pixels, width = 3, height = 1,
+            pixels, width = 2, height = 2,
             startX = 0, startY = 0,
             fillColor = replacement, tolerance = 2
         )
 
-        assertEquals(2, changed)
-        assertEquals(replacement, pixels[0])
-        assertEquals(replacement, pixels[1])
+        assertEquals(4, changed)
+        assertTrue(pixels.all { it == replacement })
     }
 
     @Test
