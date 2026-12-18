@@ -47,6 +47,15 @@ class ArchiveTextCodecTest {
         assertArrayEquals(original, ArchiveTextCodec.encode(decoded.text, decoded.encodingName, decoded.byteOrderMark))
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsCharactersNotRepresentableByTheOriginalEncoding() {
+        ArchiveTextCodec.encode(
+            text = "English text with an emoji \uD83D\uDE80",
+            encodingName = "windows-1252",
+            byteOrderMark = byteArrayOf()
+        )
+    }
+
     @Test
     fun rejectsBinaryContentWithNullBytes() {
         assertEquals(null, ArchiveTextCodec.decode(byteArrayOf(0x00, 0x01, 0x02, 0x03)))
