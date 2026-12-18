@@ -130,7 +130,7 @@ internal data class ImageViewportTransform(
 
     companion object {
         const val MIN_ZOOM = 1f
-        const val MAX_ZOOM = 16f
+        const val MAX_ZOOM = 32f
 
         private fun clampPan(offset: Float, renderedSize: Float, viewportSize: Float): Float {
             if (renderedSize <= 0f || viewportSize <= 0f) return 0f
