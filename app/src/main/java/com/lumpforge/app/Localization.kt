@@ -346,6 +346,8 @@ object LumpForgeText {
         "Rectángulo activo" to R.string.archive_image_rectangle_active,
         "Elipse activa" to R.string.archive_image_ellipse_active,
         "Cuentagotas activo: toca un píxel del PNG original." to R.string.archive_image_eyedropper_active,
+        "Cuentagotas activo: toca un píxel de la imagen visible." to R.string.archive_image_eyedropper_active,
+        "Guardando PNG…" to R.string.archive_image_saving,
         "Borrador" to R.string.archive_image_eraser,
         "Pincel activo" to R.string.archive_image_brush_active,
         "Borrador activo" to R.string.archive_image_eraser_active,
