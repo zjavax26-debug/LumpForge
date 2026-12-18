@@ -21,14 +21,16 @@ internal enum class ImageEditTool {
     LINE,
     RECTANGLE,
     ELLIPSE,
-    EYEDROPPER
+    EYEDROPPER,
+    FILL
 }
 
 internal data class ImageEditStroke(
     val points: List<ImageEditPoint>,
     val color: Int,
     val width: Float,
-    val tool: ImageEditTool = ImageEditTool.BRUSH
+    val tool: ImageEditTool = ImageEditTool.BRUSH,
+    val tolerance: Int = 0
 )
 
 internal data class ImageEditBounds(
@@ -239,90 +241,130 @@ internal object ArchiveImageEditor {
         }
     }
 
-    fun encodePng(original: Bitmap, strokes: List<ImageEditStroke>): ByteArray {
+    /**
+     * Applies a single editor operation to a mutable ARGB bitmap.
+     * Fill is calculated against the seed pixel and uses four-way connectivity.
+     */
+    fun applyStroke(target: Bitmap, stroke: ImageEditStroke): Int {
+        require(!target.isRecycled && target.isMutable) {
+            "La imagen de trabajo no está disponible para editar."
+        }
+        if (stroke.points.isEmpty()) return 0
+
+        if (stroke.tool == ImageEditTool.FILL) {
+            val seed = stroke.points.first()
+            val x = seed.x.toInt().coerceIn(0, target.width - 1)
+            val y = seed.y.toInt().coerceIn(0, target.height - 1)
+            val pixels = IntArray(target.width * target.height)
+            target.getPixels(pixels, 0, target.width, 0, 0, target.width, target.height)
+            val changed = floodFillPixels(
+                pixels = pixels,
+                width = target.width,
+                height = target.height,
+                startX = x,
+                startY = y,
+                fillColor = stroke.color,
+                tolerance = stroke.tolerance
+            )
+            if (changed > 0) {
+                target.setPixels(pixels, 0, target.width, 0, 0, target.width, target.height)
+            }
+            return changed
+        }
+
+        val canvas = Canvas(target)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = stroke.color
+            style = Paint.Style.STROKE
+            strokeWidth = stroke.width.coerceIn(1f, 128f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            if (stroke.tool == ImageEditTool.ERASER) {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+            }
+        }
+
+        val first = stroke.points.first()
+        val last = stroke.points.last()
+        when (stroke.tool) {
+            ImageEditTool.LINE -> {
+                if (stroke.points.size == 1) {
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(first.x, first.y, paint.strokeWidth / 2f, paint)
+                } else {
+                    canvas.drawLine(first.x, first.y, last.x, last.y, paint)
+                }
+            }
+            ImageEditTool.RECTANGLE -> {
+                if (stroke.points.size == 1) {
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(first.x, first.y, paint.strokeWidth / 2f, paint)
+                } else {
+                    canvas.drawRect(
+                        minOf(first.x, last.x),
+                        minOf(first.y, last.y),
+                        maxOf(first.x, last.x),
+                        maxOf(first.y, last.y),
+                        paint
+                    )
+                }
+            }
+            ImageEditTool.ELLIPSE -> {
+                if (stroke.points.size == 1) {
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(first.x, first.y, paint.strokeWidth / 2f, paint)
+                } else {
+                    canvas.drawOval(
+                        minOf(first.x, last.x),
+                        minOf(first.y, last.y),
+                        maxOf(first.x, last.x),
+                        maxOf(first.y, last.y),
+                        paint
+                    )
+                }
+            }
+            ImageEditTool.BRUSH, ImageEditTool.ERASER -> {
+                if (stroke.points.size == 1) {
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(
+                        first.x,
+                        first.y,
+                        paint.strokeWidth / 2f,
+                        paint
+                    )
+                } else {
+                    val path = Path().apply {
+                        moveTo(first.x, first.y)
+                        stroke.points.drop(1).forEach { point ->
+                            lineTo(point.x, point.y)
+                        }
+                    }
+                    canvas.drawPath(path, paint)
+                }
+            }
+            ImageEditTool.EYEDROPPER, ImageEditTool.FILL -> Unit
+        }
+        return 0
+    }
+
+    fun renderPreview(original: Bitmap, strokes: List<ImageEditStroke>): Bitmap {
         require(!original.isRecycled && original.width > 0 && original.height > 0) {
             "La imagen original ya no está disponible."
         }
-        val edited = original.copy(Bitmap.Config.ARGB_8888, true)
-            ?: throw IllegalStateException("No hay memoria suficiente para guardar la imagen.")
-
+        val output = original.copy(Bitmap.Config.ARGB_8888, true)
+            ?: throw IllegalStateException("No hay memoria suficiente para actualizar la vista previa.")
         try {
-            val canvas = Canvas(edited)
-            strokes.forEach { stroke ->
-                if (stroke.points.isEmpty()) return@forEach
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = stroke.color
-                    style = Paint.Style.STROKE
-                    strokeWidth = stroke.width.coerceIn(1f, 128f)
-                    strokeCap = Paint.Cap.ROUND
-                    strokeJoin = Paint.Join.ROUND
-                    if (stroke.tool == ImageEditTool.ERASER) {
-                        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-                    }
-                }
+            strokes.forEach { applyStroke(output, it) }
+            return output
+        } catch (error: Exception) {
+            output.recycle()
+            throw error
+        }
+    }
 
-                val first = stroke.points.first()
-                val last = stroke.points.last()
-                when (stroke.tool) {
-                    ImageEditTool.LINE -> {
-                        if (stroke.points.size == 1) {
-                            paint.style = Paint.Style.FILL
-                            canvas.drawCircle(first.x, first.y, paint.strokeWidth / 2f, paint)
-                        } else {
-                            canvas.drawLine(first.x, first.y, last.x, last.y, paint)
-                        }
-                    }
-                    ImageEditTool.RECTANGLE -> {
-                        if (stroke.points.size == 1) {
-                            paint.style = Paint.Style.FILL
-                            canvas.drawCircle(first.x, first.y, paint.strokeWidth / 2f, paint)
-                        } else {
-                            canvas.drawRect(
-                                minOf(first.x, last.x),
-                                minOf(first.y, last.y),
-                                maxOf(first.x, last.x),
-                                maxOf(first.y, last.y),
-                                paint
-                            )
-                        }
-                    }
-                    ImageEditTool.ELLIPSE -> {
-                        if (stroke.points.size == 1) {
-                            paint.style = Paint.Style.FILL
-                            canvas.drawCircle(first.x, first.y, paint.strokeWidth / 2f, paint)
-                        } else {
-                            canvas.drawOval(
-                                minOf(first.x, last.x),
-                                minOf(first.y, last.y),
-                                maxOf(first.x, last.x),
-                                maxOf(first.y, last.y),
-                                paint
-                            )
-                        }
-                    }
-                    ImageEditTool.BRUSH, ImageEditTool.ERASER -> {
-                        if (stroke.points.size == 1) {
-                            paint.style = Paint.Style.FILL
-                            canvas.drawCircle(
-                                first.x,
-                                first.y,
-                                paint.strokeWidth / 2f,
-                                paint
-                            )
-                        } else {
-                            val path = Path().apply {
-                                moveTo(first.x, first.y)
-                                stroke.points.drop(1).forEach { point ->
-                                    lineTo(point.x, point.y)
-                                }
-                            }
-                            canvas.drawPath(path, paint)
-                        }
-                    }
-                    ImageEditTool.EYEDROPPER -> Unit
-                }
-            }
-
+    fun encodePng(original: Bitmap, strokes: List<ImageEditStroke>): ByteArray {
+        val edited = renderPreview(original, strokes)
+        try {
             val output = ByteArrayOutputStream()
             check(edited.compress(Bitmap.CompressFormat.PNG, 100, output)) {
                 "Android no pudo codificar la imagen editada como PNG."
@@ -333,3 +375,96 @@ internal object ArchiveImageEditor {
         }
     }
 }
+
+/**
+ * Iterative scanline flood fill. It compares every candidate with the original
+ * seed color, changes pixels in a private buffer, and stores only pending span
+ * seeds. The bounded stack prevents pathological checkerboard images from
+ * exhausting application memory.
+ */
+internal fun floodFillPixels(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    startX: Int,
+    startY: Int,
+    fillColor: Int,
+    tolerance: Int = 0
+): Int {
+    require(width > 0 && height > 0 && width.toLong() * height == pixels.size.toLong()) {
+        "Las dimensiones de la imagen no coinciden con sus píxeles."
+    }
+    require(startX in 0 until width && startY in 0 until height) {
+        "El punto de relleno está fuera de la imagen."
+    }
+
+    val targetColor = pixels[startY * width + startX]
+    if (targetColor == fillColor) return 0
+    val allowedDifference = tolerance.coerceIn(0, 255)
+    val targetAlpha = targetColor ushr 24 and 0xFF
+    fun matches(candidate: Int): Boolean {
+        val candidateAlpha = candidate ushr 24 and 0xFF
+        if (targetAlpha == 0) return candidateAlpha == 0
+        if (kotlin.math.abs(candidateAlpha - targetAlpha) > allowedDifference) return false
+        if (kotlin.math.abs((candidate ushr 16 and 0xFF) - (targetColor ushr 16 and 0xFF)) > allowedDifference) return false
+        if (kotlin.math.abs((candidate ushr 8 and 0xFF) - (targetColor ushr 8 and 0xFF)) > allowedDifference) return false
+        return kotlin.math.abs((candidate and 0xFF) - (targetColor and 0xFF)) <= allowedDifference
+    }
+
+    if (!matches(fillColor) && targetColor == fillColor) return 0
+    val maxPendingSeeds = minOf(pixels.size, MAX_FLOOD_FILL_PENDING_SEEDS)
+    var pending = IntArray(minOf(1024, maxPendingSeeds).coerceAtLeast(1))
+    var pendingCount = 0
+
+    fun push(index: Int) {
+        if (pendingCount >= maxPendingSeeds) {
+            throw IllegalStateException(
+                "El área es demasiado compleja para rellenarla de forma segura."
+            )
+        }
+        if (pendingCount == pending.size) {
+            val nextSize = minOf(pending.size * 2, maxPendingSeeds)
+            pending = pending.copyOf(nextSize)
+        }
+        pending[pendingCount++] = index
+    }
+
+    push(startY * width + startX)
+    var changed = 0
+    while (pendingCount > 0) {
+        val seedIndex = pending[--pendingCount]
+        val seedY = seedIndex / width
+        val seedX = seedIndex % width
+        if (!matches(pixels[seedIndex])) continue
+
+        val rowStart = seedY * width
+        var left = seedX
+        while (left > 0 && matches(pixels[rowStart + left - 1])) left--
+
+        var x = left
+        var spanAbove = false
+        var spanBelow = false
+        while (x < width && matches(pixels[rowStart + x])) {
+            val index = rowStart + x
+            pixels[index] = fillColor
+            changed++
+
+            if (seedY > 0) {
+                val above = index - width
+                val aboveMatches = matches(pixels[above])
+                if (aboveMatches && !spanAbove) push(above)
+                spanAbove = aboveMatches
+            }
+            if (seedY < height - 1) {
+                val below = index + width
+                val belowMatches = matches(pixels[below])
+                if (belowMatches && !spanBelow) push(below)
+                spanBelow = belowMatches
+            }
+            x++
+        }
+    }
+    return changed
+}
+
+private const val MAX_FLOOD_FILL_PENDING_SEEDS = 2_000_000
