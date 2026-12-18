@@ -135,6 +135,60 @@ internal object LumpArchiveReader {
         }
     }
 
+    fun readEntryPreview(
+        file: File,
+        entry: LumpArchiveEntry,
+        maxBytes: Int = 512 * 1024
+    ): ByteArray {
+        require(file.isFile && file.canRead()) { "The archive file is unavailable or unreadable." }
+        require(!entry.isDirectory) { "The selected archive entry is a directory." }
+        require(maxBytes > 0) { "The preview size limit must be positive." }
+        require(entry.size >= 0L) { "The selected archive entry has an invalid size." }
+        require(entry.size <= MAX_ZIP_ENTRY_BYTES) {
+            "The selected archive entry exceeds the 256 MB safety limit."
+        }
+
+        val bytesToRead = minOf(entry.size, maxBytes.toLong()).toInt()
+        if (entry.offset != null) {
+            RandomAccessFile(file, "r").use { input ->
+                require(entry.offset >= 0L && entry.offset <= input.length() &&
+                    entry.size <= input.length() - entry.offset) {
+                    "The selected WAD lump points outside the archive."
+                }
+                val bytes = ByteArray(bytesToRead)
+                input.seek(entry.offset)
+                input.readFully(bytes)
+                return bytes
+            }
+        }
+
+        ZipInputStream(FileInputStream(file)).use { input ->
+            var index = 0
+            while (true) {
+                val current = input.nextEntry
+                    ?: throw IllegalArgumentException("The selected ZIP entry no longer exists.")
+                if (index == entry.index) {
+                    require(!current.isDirectory) { "The selected ZIP entry is a directory." }
+                    val output = ByteArrayOutputStream(bytesToRead)
+                    val buffer = ByteArray(32 * 1024)
+                    var remaining = bytesToRead
+                    while (remaining > 0) {
+                        val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                        if (count < 0) {
+                            throw java.io.EOFException("The selected ZIP entry ended unexpectedly.")
+                        }
+                        if (count == 0) continue
+                        output.write(buffer, 0, count)
+                        remaining -= count
+                    }
+                    return output.toByteArray()
+                }
+                index++
+                input.closeEntry()
+            }
+        }
+    }
+
     fun copyEntryToFile(file: File, entry: LumpArchiveEntry, output: File) {
         require(file.isFile && file.canRead()) { "The source archive cannot be read." }
         require(output.absoluteFile != file.absoluteFile) { "The output must not be the archive itself." }
