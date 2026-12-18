@@ -115,6 +115,36 @@ class ArchiveImageEditorTest {
     }
 
     @Test
+    fun shapeBoundsAreNormalizedRegardlessOfDragDirection() {
+        val bounds = imageEditBounds(
+            listOf(
+                ImageEditPoint(x = 90f, y = 70f),
+                ImageEditPoint(x = 15f, y = 20f)
+            )
+        )
+        assertTrue(bounds != null)
+        assertEquals(15f, bounds!!.left, 0.001f)
+        assertEquals(20f, bounds.top, 0.001f)
+        assertEquals(90f, bounds.right, 0.001f)
+        assertEquals(70f, bounds.bottom, 0.001f)
+    }
+
+    @Test
+    fun shapeBoundsReturnNullForEmptyStrokes() {
+        assertNull(imageEditBounds(emptyList()))
+    }
+
+    @Test
+    fun imageEditorProvidesPixelArtDrawingAndSamplingTools() {
+        assertTrue(ImageEditTool.BRUSH in ImageEditTool.entries)
+        assertTrue(ImageEditTool.ERASER in ImageEditTool.entries)
+        assertTrue(ImageEditTool.LINE in ImageEditTool.entries)
+        assertTrue(ImageEditTool.RECTANGLE in ImageEditTool.entries)
+        assertTrue(ImageEditTool.ELLIPSE in ImageEditTool.entries)
+        assertTrue(ImageEditTool.EYEDROPPER in ImageEditTool.entries)
+    }
+
+    @Test
     fun validatesPngSignatureBeforeDecoding() {
         val validHeader = byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
