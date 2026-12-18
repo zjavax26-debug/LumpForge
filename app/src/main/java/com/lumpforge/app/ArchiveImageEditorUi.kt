@@ -189,7 +189,11 @@ internal fun ArchiveImageEditorDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !operationInProgress,
+            dismissOnClickOutside = false
+        )
     ) {
         Surface(
             modifier = Modifier
