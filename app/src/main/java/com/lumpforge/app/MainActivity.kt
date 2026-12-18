@@ -637,7 +637,7 @@ private fun LumpForgeApp(
             throw cancelled
         } catch (error: Exception) {
             zipPreviewResult = ArchivePreviewResult(
-                message = error.localizedMessage ?: "Could not generate the resource preview."
+                message = error.localizedMessage ?: "No se pudo generar la vista previa del recurso."
             )
         } finally {
             isLoadingZipPreview = false
