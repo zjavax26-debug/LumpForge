@@ -1,6 +1,7 @@
 package com.lumpforge.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -142,6 +143,120 @@ class ArchiveImageEditorTest {
         assertTrue(ImageEditTool.RECTANGLE in ImageEditTool.entries)
         assertTrue(ImageEditTool.ELLIPSE in ImageEditTool.entries)
         assertTrue(ImageEditTool.EYEDROPPER in ImageEditTool.entries)
+        assertTrue(ImageEditTool.FILL in ImageEditTool.entries)
+    }
+
+    @Test
+    fun floodFillReplacesOnlyTheConnectedRegionAndKeepsBoundaries() {
+        val wall = 0xFF000000.toInt()
+        val inside = 0xFFCC2200.toInt()
+        val fill = 0xFF2255CC.toInt()
+        val pixels = IntArray(25) { wall }
+        for (y in 1..3) {
+            for (x in 1..3) pixels[y * 5 + x] = inside
+        }
+
+        val changed = floodFillPixels(
+            pixels = pixels,
+            width = 5,
+            height = 5,
+            startX = 2,
+            startY = 2,
+            fillColor = fill
+        )
+
+        assertEquals(9, changed)
+        for (y in 0 until 5) {
+            for (x in 0 until 5) {
+                assertEquals(if (x in 1..3 && y in 1..3) fill else wall, pixels[y * 5 + x])
+            }
+        }
+    }
+
+    @Test
+    fun floodFillUsesFourWayConnectivityNotDiagonalConnectivity() {
+        val target = 0xFF101010.toInt()
+        val boundary = 0xFFFFFFFF.toInt()
+        val fill = 0xFFFF0000.toInt()
+        val pixels = intArrayOf(
+            target, boundary, boundary,
+            boundary, target, boundary,
+            boundary, boundary, target
+        )
+
+        val changed = floodFillPixels(
+            pixels, width = 3, height = 3,
+            startX = 0, startY = 0, fillColor = fill
+        )
+
+        assertEquals(1, changed)
+        assertEquals(fill, pixels[0])
+        assertEquals(target, pixels[4])
+        assertEquals(target, pixels[8])
+    }
+
+    @Test
+    fun floodFillToleranceComparesEachPixelWithTheOriginalSeedColor() {
+        val pixels = intArrayOf(
+            0xFF101010.toInt(),
+            0xFF121212.toInt(),
+            0xFF151515.toInt(),
+            0xFF303030.toInt()
+        )
+        val fill = 0xFF00AA00.toInt()
+
+        val changed = floodFillPixels(
+            pixels, width = 4, height = 1,
+            startX = 0, startY = 0, fillColor = fill, tolerance = 2
+        )
+
+        assertEquals(2, changed)
+        assertEquals(fill, pixels[0])
+        assertEquals(fill, pixels[1])
+        assertEquals(0xFF151515.toInt(), pixels[2])
+        assertEquals(0xFF303030.toInt(), pixels[3])
+    }
+
+    @Test
+    fun floodFillTreatsAllFullyTransparentPixelsAsTheSameRegion() {
+        val pixels = intArrayOf(
+            0x00112233,
+            0x00ABCDEF,
+            0xFF000000.toInt()
+        )
+        val fill = 0xFFFF00FF.toInt()
+
+        val changed = floodFillPixels(
+            pixels, width = 3, height = 1,
+            startX = 0, startY = 0, fillColor = fill
+        )
+
+        assertEquals(2, changed)
+        assertEquals(fill, pixels[0])
+        assertEquals(fill, pixels[1])
+        assertEquals(0xFF000000.toInt(), pixels[2])
+    }
+
+    @Test
+    fun floodFillReturnsZeroWhenReplacementAlreadyMatchesTheSeed() {
+        val target = 0xFF345678.toInt()
+        val pixels = intArrayOf(target, target, 0xFFFFFFFF.toInt())
+        val changed = floodFillPixels(
+            pixels, width = 3, height = 1,
+            startX = 0, startY = 0, fillColor = target
+        )
+        assertEquals(0, changed)
+        assertEquals(target, pixels[1])
+    }
+
+    @Test
+    fun floodFillRejectsInvalidDimensionsAndSeedCoordinates() {
+        assertThrows(IllegalArgumentException::class.java) {
+            floodFillPixels(intArrayOf(1, 2), width = 3, height = 1, startX = 0, startY = 0, fillColor = 3)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            floodFillPixels(intArrayOf(1, 2, 3, 4), width = 2, height = 2, startX = 2, startY = 0, fillColor = 3)
+        }
     }
 
     @Test
