@@ -304,6 +304,7 @@ private fun LumpForgeApp(
     var zipImageEditorOriginalFile by remember { mutableStateOf<File?>(null) }
     var zipImageEditorOriginalDocument by remember { mutableStateOf<DocumentFile?>(null) }
     var zipImageEditorHasDuplicates by remember { mutableStateOf(false) }
+    var zipImageEditorLoadToken by remember { mutableIntStateOf(0) }
     var zipTextEditorEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var zipTextEditorDraft by remember { mutableStateOf("") }
     var zipTextEditorEncoding by remember { mutableStateOf("UTF-8") }
@@ -1188,6 +1189,7 @@ private fun LumpForgeApp(
     }
 
     fun closeArchiveImageEditor() {
+        zipImageEditorLoadToken++
         showZipImageEditor = false
         isLoadingZipImageEditor = false
         zipImageEditorBitmap?.recycle()
@@ -1218,19 +1220,32 @@ private fun LumpForgeApp(
         zipImageEditorHasDuplicates = zipArchive?.duplicates?.any {
             entry.index in it.entryIndices
         } == true
+        zipImageEditorLoadToken++
+        val requestToken = zipImageEditorLoadToken
         isLoadingZipImageEditor = true
         showZipImageEditor = true
         coroutineScope.launch {
             try {
-                zipImageEditorBitmap = withContext(Dispatchers.IO) {
+                val loadedBitmap = withContext(Dispatchers.IO) {
                     ArchiveImageEditor.load(source, entry)
                 }
+                if (zipImageEditorLoadToken == requestToken && showZipImageEditor) {
+                    zipImageEditorBitmap = loadedBitmap
+                } else {
+                    loadedBitmap.recycle()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                zipLoadError = error.localizedMessage
-                    ?: "No se pudo abrir el PNG en el editor."
-                closeArchiveImageEditor()
+                if (zipImageEditorLoadToken == requestToken) {
+                    zipLoadError = error.localizedMessage
+                        ?: "No se pudo abrir el PNG en el editor."
+                    closeArchiveImageEditor()
+                }
             } finally {
-                isLoadingZipImageEditor = false
+                if (zipImageEditorLoadToken == requestToken) {
+                    isLoadingZipImageEditor = false
+                }
             }
         }
     }
