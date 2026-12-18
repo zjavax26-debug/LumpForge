@@ -332,7 +332,7 @@ internal fun ArchiveImageEditorDialog(
                     OutlinedButton(
                         enabled = strokes.isNotEmpty(),
                         onClick = {
-                            redoStrokes = redoStrokes + strokes.asReversed()
+                            redoStrokes = redoStrokes + strokes
                             strokes = emptyList()
                             activePoints = emptyList()
                             saveError = null
