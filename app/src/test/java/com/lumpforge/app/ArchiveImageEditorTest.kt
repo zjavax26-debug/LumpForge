@@ -260,6 +260,15 @@ class ArchiveImageEditorTest {
     }
 
     @Test
+    fun floodFillHasAMemoryGuardBelowTheGeneralImageEditorLimit() {
+        assertTrue(ArchiveImageEditor.MAX_FLOOD_FILL_PIXELS > 0L)
+        assertTrue(
+            ArchiveImageEditor.MAX_FLOOD_FILL_PIXELS <
+                ArchiveImageEditor.MAX_IMAGE_PIXELS
+        )
+    }
+
+    @Test
     fun validatesPngSignatureBeforeDecoding() {
         val validHeader = byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
