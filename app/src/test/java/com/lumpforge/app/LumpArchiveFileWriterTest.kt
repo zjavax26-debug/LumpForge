@@ -86,6 +86,38 @@ class LumpArchiveFileWriterTest {
     }
 
     @Test
+    fun editingExtensionlessDecorateWadLumpPreservesOtherResources() {
+        val source = File(testDirectory, "decorate.wad")
+        val output = File(testDirectory, "decorate-edited.wad")
+        val originalEntries = listOf(
+            "PLAYPAL" to byteArrayOf(1, 2, 3),
+            "DECORATE" to "Actor Old : DoomImp {}".toByteArray(Charsets.UTF_8),
+            "SNDINFO" to "foo DSPISTOL".toByteArray(Charsets.UTF_8)
+        )
+        source.writeBytes(createWad(originalEntries))
+        val editedText = "Actor New : DoomImp { Health 60 }"
+        val replacement = ArchiveTextCodec.encode(
+            editedText,
+            Charsets.UTF_8.name(),
+            byteArrayOf()
+        )
+
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            targetEntryIndex = 1,
+            replacementBytes = replacement,
+            preserveDuplicates = true
+        )
+
+        val entries = readWadEntries(output)
+        assertEquals(listOf("PLAYPAL", "DECORATE", "SNDINFO"), entries.map { it.first })
+        assertArrayEquals(originalEntries[0].second, entries[0].second)
+        assertArrayEquals(replacement, entries[1].second)
+        assertArrayEquals(originalEntries[2].second, entries[2].second)
+    }
+
+    @Test
     fun overwriteArchiveWithoutBackupLeavesNoBkFile() {
         val source = File(testDirectory, "source.wad")
         source.writeBytes(
