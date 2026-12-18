@@ -371,7 +371,10 @@ internal fun ZipArchiveBrowser(
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.46f)
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(lfText("Recurso seleccionado"), style = MaterialTheme.typography.titleSmall)
@@ -395,6 +398,24 @@ internal fun ZipArchiveBrowser(
                             onClick = { onReplaceEntry(entry) },
                             modifier = Modifier.weight(1f)
                         ) { Text(lfText("Reemplazar")) }
+                    }
+                    if (preview?.text != null) {
+                        OutlinedButton(
+                            enabled = !preview.truncated &&
+                                entry.size <= MAX_EDITABLE_ARCHIVE_TEXT_BYTES &&
+                                !entry.unsafePath,
+                            onClick = { onEditEntry(entry, preview) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(lfText("Editar texto"))
+                        }
+                        if (entry.size > MAX_EDITABLE_ARCHIVE_TEXT_BYTES || preview.truncated) {
+                            Text(
+                                lfText("Solo se pueden editar textos completos de hasta 256 KB."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                     Text(lfText("Vista previa"), style = MaterialTheme.typography.titleSmall)
@@ -439,21 +460,6 @@ internal fun ZipArchiveBrowser(
                                     modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontFamily = FontFamily.Monospace
-                                )
-                            }
-                            OutlinedButton(
-                                enabled = !preview.truncated &&
-                                    entry.size <= MAX_EDITABLE_ARCHIVE_TEXT_BYTES,
-                                onClick = { onEditEntry(entry, preview) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(lfText("Editar texto"))
-                            }
-                            if (entry.size > MAX_EDITABLE_ARCHIVE_TEXT_BYTES || preview.truncated) {
-                                Text(
-                                    lfText("Solo se pueden editar textos completos de hasta 256 KB."),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
