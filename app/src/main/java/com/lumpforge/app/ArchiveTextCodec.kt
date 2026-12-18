@@ -6,6 +6,8 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 
+internal const val MAX_EDITABLE_ARCHIVE_TEXT_BYTES = 256L * 1024L
+
 internal data class DecodedArchiveText(
     val text: String,
     val encodingName: String,
