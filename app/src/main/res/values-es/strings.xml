@@ -331,4 +331,5 @@
     <string name="archive_image_preview_memory" formatted="false">No hay memoria suficiente para preparar la vista previa.</string>
     <string name="archive_image_apply_memory" formatted="false">No hay memoria suficiente para aplicar el cambio.</string>
     <string name="archive_image_saving" formatted="false">Guardando PNG…</string>
+    <string name="archive_image_fill_pixel_limit" formatted="false">El bote de pintura está limitado a imágenes de 8 megapíxeles para proteger la memoria.</string>
 </resources>
