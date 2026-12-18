@@ -310,4 +310,7 @@
     <string name="archive_image_memory" formatted="false">There is not enough memory to prepare the image.</string>
     <string name="archive_image_encode" formatted="false">Android could not encode the edited image as PNG.</string>
     <string name="archive_image_save_error" formatted="false">Could not save the edited PNG.</string>
+    <string name="archive_image_show_grid" formatted="false">Show pixel grid</string>
+    <string name="archive_image_hide_grid" formatted="false">Hide pixel grid</string>
+    <string name="archive_image_reset_view" formatted="false">Reset view</string>
 </resources>
