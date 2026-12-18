@@ -542,8 +542,7 @@ internal fun ArchiveTextEditorDialog(
                     }
                     Spacer(Modifier.width(8.dp))
                     OutlinedButton(
-                        onClick = onSave,
-                        enabled = text.isNotEmpty()
+                        onClick = onSave
                     ) {
                         Text(lfText("Guardar cambios"))
                     }
