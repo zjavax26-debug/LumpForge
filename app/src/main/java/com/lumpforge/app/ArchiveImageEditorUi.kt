@@ -45,7 +45,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
@@ -53,7 +56,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.sqrt
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ArchiveImageEditorDialog(
@@ -70,10 +77,14 @@ internal fun ArchiveImageEditorDialog(
     var selectedColor by remember { mutableStateOf(Color.White) }
     var eraserMode by remember { mutableStateOf(false) }
     var brushSize by remember { mutableStateOf(6f) }
+    var viewportTransform by remember(bitmap) { mutableStateOf(ImageViewportTransform()) }
+    var pixelGridVisible by remember(bitmap) { mutableStateOf(false) }
+    var viewportSize by remember(bitmap) { mutableStateOf(IntSize.Zero) }
     var saveError by remember { mutableStateOf<String?>(null) }
     val latestColor by rememberUpdatedState(selectedColor)
     val latestEraser by rememberUpdatedState(eraserMode)
     val latestBrushSize by rememberUpdatedState(brushSize)
+    val latestViewportTransform by rememberUpdatedState(viewportTransform)
     val canvasBackground = MaterialTheme.colorScheme.surfaceVariant
     val palette = listOf(
         Color.White,
@@ -126,27 +137,44 @@ internal fun ArchiveImageEditorDialog(
                         .weight(1f)
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .onSizeChanged { viewportSize = it }
                         .pointerInput(bitmap, brushSize, eraserMode, selectedColor) {
-                            fun imagePoint(position: Offset): ImageEditPoint? {
-                                val scaleFactor = min(
-                                    size.width / bitmap.width.toFloat(),
-                                    size.height / bitmap.height.toFloat()
+                            fun imagePoint(position: Offset): ImageEditPoint? =
+                                latestViewportTransform.toImagePoint(
+                                    viewportX = position.x,
+                                    viewportY = position.y,
+                                    viewportWidth = size.width.toFloat(),
+                                    viewportHeight = size.height.toFloat(),
+                                    imageWidth = bitmap.width,
+                                    imageHeight = bitmap.height
                                 )
-                                if (scaleFactor <= 0f) return null
-                                val contentWidth = bitmap.width * scaleFactor
-                                val contentHeight = bitmap.height * scaleFactor
-                                val left = (size.width - contentWidth) / 2f
-                                val top = (size.height - contentHeight) / 2f
-                                val x = (position.x - left) / scaleFactor
-                                val y = (position.y - top) / scaleFactor
-                                if (x < 0f || y < 0f ||
-                                    x >= bitmap.width.toFloat() ||
-                                    y >= bitmap.height.toFloat()
-                                ) return null
-                                return ImageEditPoint(
-                                    x.coerceIn(0f, bitmap.width - 1f),
-                                    y.coerceIn(0f, bitmap.height - 1f)
-                                )
+
+                            fun centroid(
+                                changes: List<PointerInputChange>,
+                                useCurrent: Boolean
+                            ): Offset {
+                                val count = changes.size.coerceAtLeast(1).toFloat()
+                                val x = changes.sumOf {
+                                    (if (useCurrent) it.position.x else it.previousPosition.x).toDouble()
+                                }.toFloat() / count
+                                val y = changes.sumOf {
+                                    (if (useCurrent) it.position.y else it.previousPosition.y).toDouble()
+                                }.toFloat() / count
+                                return Offset(x, y)
+                            }
+
+                            fun meanRadius(
+                                changes: List<PointerInputChange>,
+                                center: Offset,
+                                useCurrent: Boolean
+                            ): Float {
+                                if (changes.isEmpty()) return 0f
+                                return changes.sumOf {
+                                    val position = if (useCurrent) it.position else it.previousPosition
+                                    val dx = position.x - center.x
+                                    val dy = position.y - center.y
+                                    sqrt(dx * dx + dy * dy).toDouble()
+                                }.toFloat() / changes.size
                             }
 
                             awaitEachGesture {
@@ -156,22 +184,63 @@ internal fun ArchiveImageEditorDialog(
                                 activePoints = points.toList()
                                 saveError = null
                                 down.consume()
+                                var transforming = false
 
                                 while (true) {
                                     val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull {
-                                        it.id == down.id
-                                    } ?: break
-                                    imagePoint(change.position)?.let { point ->
-                                        if (points.lastOrNull() != point) points.add(point)
-                                        activePoints = points.toList()
+                                    val pressed = event.changes.filter { it.pressed }
+
+                                    if (pressed.size >= 2) {
+                                        transforming = true
+                                        activePoints = emptyList()
+                                        val before = centroid(pressed, useCurrent = false)
+                                        val after = centroid(pressed, useCurrent = true)
+                                        val beforeRadius = meanRadius(pressed, before, useCurrent = false)
+                                        val afterRadius = meanRadius(pressed, after, useCurrent = true)
+                                        val scaleChange = if (beforeRadius > 0.5f) {
+                                            afterRadius / beforeRadius
+                                        } else {
+                                            1f
+                                        }
+                                        viewportTransform = latestViewportTransform.zoomAround(
+                                            zoomFactor = scaleChange,
+                                            previousCentroidX = before.x,
+                                            previousCentroidY = before.y,
+                                            currentCentroidX = after.x,
+                                            currentCentroidY = after.y,
+                                            viewportWidth = size.width.toFloat(),
+                                            viewportHeight = size.height.toFloat(),
+                                            imageWidth = bitmap.width,
+                                            imageHeight = bitmap.height
+                                        )
+                                        pressed.forEach { it.consume() }
+                                    } else if (transforming) {
+                                        if (pressed.isEmpty()) break
+                                        val pointer = pressed.first()
+                                        val delta = pointer.position - pointer.previousPosition
+                                        viewportTransform = latestViewportTransform.panBy(
+                                            deltaX = delta.x,
+                                            deltaY = delta.y,
+                                            viewportWidth = size.width.toFloat(),
+                                            viewportHeight = size.height.toFloat(),
+                                            imageWidth = bitmap.width,
+                                            imageHeight = bitmap.height
+                                        )
+                                        pointer.consume()
+                                    } else {
+                                        val pointer = event.changes.firstOrNull { it.id == down.id }
+                                            ?: break
+                                        imagePoint(pointer.position)?.let { point ->
+                                            if (points.lastOrNull() != point) points.add(point)
+                                            activePoints = points.toList()
+                                        }
+                                        val stillPressed = pointer.pressed
+                                        pointer.consume()
+                                        if (!stillPressed) break
                                     }
-                                    val pointerStillPressed = change.pressed
-                                    change.consume()
-                                    if (!pointerStillPressed) break
                                 }
 
-                                if (points.isNotEmpty()) {
+                                if (!transforming && points.isNotEmpty()) {
                                     strokes = strokes + ImageEditStroke(
                                         points = points.toList(),
                                         color = latestColor.toArgb(),
@@ -184,59 +253,60 @@ internal fun ArchiveImageEditorDialog(
                             }
                         }
                 ) {
-                    // A checkerboard behind a clipped image layer makes transparent
-                    // pixels visible and remains visible when the eraser clears pixels.
+                    // Checkerboard remains beneath the image and any transparent eraser strokes.
                     val tile = 16.dp.toPx()
                     val light = Color(0xFFF5F5F5)
                     val dark = Color(0xFFD8D8D8)
                     drawRect(canvasBackground)
-                    var y = 0f
-                    var row = 0
-                    while (y < size.height) {
-                        var x = 0f
-                        var column = 0
-                        while (x < size.width) {
-                            if ((row + column) % 2 == 0) {
-                                drawRect(
-                                    color = light,
-                                    topLeft = Offset(x, y),
-                                    size = androidx.compose.ui.geometry.Size(
-                                        min(tile, size.width - x),
-                                        min(tile, size.height - y)
-                                    )
+                    var checkerY = 0f
+                    var checkerRow = 0
+                    while (checkerY < size.height) {
+                        var checkerX = 0f
+                        var checkerColumn = 0
+                        while (checkerX < size.width) {
+                            drawRect(
+                                color = if ((checkerRow + checkerColumn) % 2 == 0) light else dark,
+                                topLeft = Offset(checkerX, checkerY),
+                                size = androidx.compose.ui.geometry.Size(
+                                    min(tile, size.width - checkerX),
+                                    min(tile, size.height - checkerY)
                                 )
-                            } else {
-                                drawRect(
-                                    color = dark,
-                                    topLeft = Offset(x, y),
-                                    size = androidx.compose.ui.geometry.Size(
-                                        min(tile, size.width - x),
-                                        min(tile, size.height - y)
-                                    )
-                                )
-                            }
-                            x += tile
-                            column++
+                            )
+                            checkerX += tile
+                            checkerColumn++
                         }
-                        y += tile
-                        row++
+                        checkerY += tile
+                        checkerRow++
                     }
 
-                    val scaleFactor = min(
-                        size.width / bitmap.width.toFloat(),
-                        size.height / bitmap.height.toFloat()
+                    val pixelScale = viewportTransform.pixelScale(
+                        size.width,
+                        size.height,
+                        bitmap.width,
+                        bitmap.height
                     )
-                    val contentWidth = bitmap.width * scaleFactor
-                    val contentHeight = bitmap.height * scaleFactor
-                    val left = (size.width - contentWidth) / 2f
-                    val top = (size.height - contentHeight) / 2f
+                    val left = viewportTransform.imageLeft(
+                        size.width,
+                        size.height,
+                        bitmap.width,
+                        bitmap.height
+                    )
+                    val top = viewportTransform.imageTop(
+                        size.width,
+                        size.height,
+                        bitmap.width,
+                        bitmap.height
+                    )
+                    val imageRight = left + bitmap.width * pixelScale
+                    val imageBottom = top + bitmap.height * pixelScale
+
                     drawContext.canvas.saveLayer(
-                        Rect(left, top, left + contentWidth, top + contentHeight),
+                        Rect(left, top, imageRight, imageBottom),
                         ComposePaint()
                     )
                     withTransform({
                         translate(left, top)
-                        scale(scaleFactor, scaleFactor, pivot = Offset.Zero)
+                        scale(pixelScale, pixelScale, pivot = Offset.Zero)
                     }) {
                         drawImage(imageBitmap, dstSize = IntSize(bitmap.width, bitmap.height))
                         (strokes + listOfNotNull(
@@ -251,8 +321,86 @@ internal fun ArchiveImageEditorDialog(
                         )).forEach { stroke ->
                             drawImageStroke(stroke)
                         }
+
+                        // Draw one grid line at each source-pixel boundary only when
+                        // the zoom is high enough to distinguish individual pixels.
+                        if (pixelGridVisible && pixelScale >= 6f) {
+                            val gridColor = Color.Black.copy(alpha = 0.32f)
+                            val minX = floor(maxOf(0f, -left / pixelScale)).toInt()
+                            val maxX = ceil(minOf(bitmap.width.toFloat(), (size.width - left) / pixelScale)).toInt()
+                            val minY = floor(maxOf(0f, -top / pixelScale)).toInt()
+                            val maxY = ceil(minOf(bitmap.height.toFloat(), (size.height - top) / pixelScale)).toInt()
+                            for (x in minX..maxX) {
+                                drawLine(
+                                    color = gridColor,
+                                    start = Offset(x.toFloat(), minY.toFloat()),
+                                    end = Offset(x.toFloat(), maxY.toFloat()),
+                                    strokeWidth = 1f
+                                )
+                            }
+                            for (y in minY..maxY) {
+                                drawLine(
+                                    color = gridColor,
+                                    start = Offset(minX.toFloat(), y.toFloat()),
+                                    end = Offset(maxX.toFloat(), y.toFloat()),
+                                    strokeWidth = 1f
+                                )
+                            }
+                        }
                     }
                     drawContext.canvas.restore()
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { pixelGridVisible = !pixelGridVisible },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(lfText(if (pixelGridVisible) "Ocultar cuadrícula" else "Mostrar cuadrícula"))
+                    }
+                    OutlinedButton(
+                        onClick = { viewportTransform = ImageViewportTransform() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(lfText("Restablecer vista"))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        enabled = viewportTransform.zoom > ImageViewportTransform.MIN_ZOOM,
+                        onClick = {
+                            val width = viewportSize.width.toFloat()
+                            val height = viewportSize.height.toFloat()
+                            viewportTransform = viewportTransform.zoomAround(
+                                0.8f, width / 2f, height / 2f, width / 2f, height / 2f,
+                                width, height, bitmap.width, bitmap.height
+                            )
+                        }
+                    ) { Text("−") }
+                    Text(
+                        "Zoom: ${(viewportTransform.zoom * 100f).roundToInt()}%",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    OutlinedButton(
+                        enabled = viewportTransform.zoom < ImageViewportTransform.MAX_ZOOM,
+                        onClick = {
+                            val width = viewportSize.width.toFloat()
+                            val height = viewportSize.height.toFloat()
+                            viewportTransform = viewportTransform.zoomAround(
+                                1.25f, width / 2f, height / 2f, width / 2f, height / 2f,
+                                width, height, bitmap.width, bitmap.height
+                            )
+                        }
+                    ) { Text("+") }
                 }
 
                 Row(
