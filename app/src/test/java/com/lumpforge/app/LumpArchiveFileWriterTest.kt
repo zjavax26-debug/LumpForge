@@ -151,6 +151,46 @@ class LumpArchiveFileWriterTest {
     }
 
     @Test
+    fun editingZipTextResourcePreservesOtherEntriesAndTheirOrder() {
+        val source = File(testDirectory, "scripts.pk3")
+        val output = File(testDirectory, "edited.pk3")
+        val originalMapInfo = "map MAP01 \"Original\"".toByteArray(Charsets.UTF_8)
+        val originalSprite = byteArrayOf(1, 2, 3, 4)
+        val zipBytes = ByteArrayOutputStream().also { buffer ->
+            ZipOutputStream(buffer).use { zip ->
+                zip.putNextEntry(ZipEntry("MAPINFO"))
+                zip.write(originalMapInfo)
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("sprites/TROOA1.png"))
+                zip.write(originalSprite)
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        source.writeBytes(zipBytes)
+
+        val editedText = "map MAP01 \"Edited\"\n"
+        val replacement = ArchiveTextCodec.encode(
+            text = editedText,
+            encodingName = Charsets.UTF_8.name(),
+            byteOrderMark = byteArrayOf()
+        )
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            targetEntryIndex = 0,
+            replacementBytes = replacement,
+            replacementEntryName = "MAPINFO",
+            preserveDuplicates = true
+        )
+
+        val entries = readEntries(output)
+        assertEquals(listOf("MAPINFO", "sprites/TROOA1.png"), entries.map { it.first })
+        assertArrayEquals(replacement, entries[0].second)
+        assertArrayEquals(originalSprite, entries[1].second)
+        assertEquals(editedText, ArchiveTextCodec.decode(entries[0].second)?.text)
+    }
+
+    @Test
     fun removeDuplicatesKeepsTheEditedOccurrence() {
         val source = File(testDirectory, "source.zip")
         val output = File(testDirectory, "output.zip")
