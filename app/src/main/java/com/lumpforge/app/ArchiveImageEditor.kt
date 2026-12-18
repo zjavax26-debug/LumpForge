@@ -179,6 +179,7 @@ internal object ArchiveImageEditor {
     const val MAX_IMAGE_BYTES = 64L * 1024L * 1024L
     const val MAX_IMAGE_DIMENSION = 4096
     const val MAX_IMAGE_PIXELS = 16_000_000L
+    const val MAX_FLOOD_FILL_PIXELS = 8_000_000L
 
     private val pngSignature = byteArrayOf(
         0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
@@ -252,6 +253,9 @@ internal object ArchiveImageEditor {
         if (stroke.points.isEmpty()) return 0
 
         if (stroke.tool == ImageEditTool.FILL) {
+            require(target.width.toLong() * target.height.toLong() <= MAX_FLOOD_FILL_PIXELS) {
+                "El bote de pintura está limitado a imágenes de 8 megapíxeles para proteger la memoria."
+            }
             val seed = stroke.points.first()
             val x = seed.x.toInt().coerceIn(0, target.width - 1)
             val y = seed.y.toInt().coerceIn(0, target.height - 1)
