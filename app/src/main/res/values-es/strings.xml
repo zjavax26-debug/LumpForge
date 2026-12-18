@@ -289,4 +289,25 @@
     <string name="archive_text_content" formatted="false">Contenido del recurso</string>
     <string name="archive_text_characters" formatted="false">caracteres</string>
     <string name="archive_text_limit" formatted="false">Solo se pueden editar textos completos de hasta 256 KB.</string>
+    <string name="archive_image_edit" formatted="false">Editar imagen</string>
+    <string name="archive_image_brush" formatted="false">Pincel</string>
+    <string name="archive_image_eraser" formatted="false">Borrador</string>
+    <string name="archive_image_brush_active" formatted="false">Pincel activo</string>
+    <string name="archive_image_eraser_active" formatted="false">Borrador activo</string>
+    <string name="archive_image_brush_size" formatted="false">Tamaño del pincel</string>
+    <string name="archive_image_undo" formatted="false">Deshacer</string>
+    <string name="archive_image_redo" formatted="false">Rehacer</string>
+    <string name="archive_image_save" formatted="false">Guardar PNG</string>
+    <string name="archive_image_preserve" formatted="false">Se conservan la transparencia y las dimensiones originales.</string>
+    <string name="archive_image_loading" formatted="false">Preparando imagen PNG…</string>
+    <string name="archive_image_limit" formatted="false">El PNG supera el límite de 64 MB para edición.</string>
+    <string name="archive_image_png_only" formatted="false">La edición directa de imágenes está disponible para archivos PNG.</string>
+    <string name="archive_image_png_safe" formatted="false">La edición directa de imágenes está disponible para archivos PNG seguros.</string>
+    <string name="archive_image_invalid_png" formatted="false">El recurso tiene extensión PNG, pero su contenido no es un PNG válido.</string>
+    <string name="archive_image_dimensions" formatted="false">Android no pudo leer las dimensiones del PNG.</string>
+    <string name="archive_image_dimensions_limit" formatted="false">La imagen supera el límite de edición de 4096 px por lado y 16 megapíxeles.</string>
+    <string name="archive_image_decode" formatted="false">Android no pudo decodificar el PNG original.</string>
+    <string name="archive_image_memory" formatted="false">No hay memoria suficiente para preparar la imagen.</string>
+    <string name="archive_image_encode" formatted="false">Android no pudo codificar la imagen editada como PNG.</string>
+    <string name="archive_image_save_error" formatted="false">No se pudo guardar el PNG editado.</string>
 </resources>
