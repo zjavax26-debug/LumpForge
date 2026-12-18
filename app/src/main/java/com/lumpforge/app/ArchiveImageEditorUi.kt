@@ -329,26 +329,33 @@ internal fun ArchiveImageEditorDialog(
 
                         // Draw one grid line at each source-pixel boundary only when
                         // the zoom is high enough to distinguish individual pixels.
-                        if (pixelGridVisible && pixelScale >= 6f) {
-                            val gridColor = Color.Black.copy(alpha = 0.32f)
+                        if (pixelGridVisible && pixelScale >= 2f) {
                             val minX = floor(maxOf(0f, -left / pixelScale)).toInt()
                             val maxX = ceil(minOf(bitmap.width.toFloat(), (size.width - left) / pixelScale)).toInt()
                             val minY = floor(maxOf(0f, -top / pixelScale)).toInt()
                             val maxY = ceil(minOf(bitmap.height.toFloat(), (size.height - top) / pixelScale)).toInt()
                             for (x in minX..maxX) {
                                 drawLine(
-                                    color = gridColor,
+                                    color = if (x % 2 == 0) {
+                                        Color.White.copy(alpha = 0.55f)
+                                    } else {
+                                        Color.Black.copy(alpha = 0.55f)
+                                    },
                                     start = Offset(x.toFloat(), minY.toFloat()),
                                     end = Offset(x.toFloat(), maxY.toFloat()),
-                                    strokeWidth = 1f
+                                    strokeWidth = 1f / pixelScale
                                 )
                             }
                             for (y in minY..maxY) {
                                 drawLine(
-                                    color = gridColor,
+                                    color = if (y % 2 == 0) {
+                                        Color.White.copy(alpha = 0.55f)
+                                    } else {
+                                        Color.Black.copy(alpha = 0.55f)
+                                    },
                                     start = Offset(minX.toFloat(), y.toFloat()),
                                     end = Offset(maxX.toFloat(), y.toFloat()),
-                                    strokeWidth = 1f
+                                    strokeWidth = 1f / pixelScale
                                 )
                             }
                         }
