@@ -1,5 +1,6 @@
 package com.lumpforge.app
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,9 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -17,11 +21,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -226,6 +234,8 @@ internal fun ZipArchiveBrowser(
     selectedEntry: LumpArchiveEntry?,
     currentPrefix: String,
     statusMessage: String?,
+    preview: ArchivePreviewResult?,
+    previewLoading: Boolean,
     onOpenFolder: (String) -> Unit,
     onGoUp: () -> Unit,
     onSelectEntry: (LumpArchiveEntry) -> Unit,
@@ -377,6 +387,59 @@ internal fun ZipArchiveBrowser(
                             onClick = { onReplaceEntry(entry) },
                             modifier = Modifier.weight(1f)
                         ) { Text(lfText("Reemplazar")) }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    Text(lfText("Vista previa"), style = MaterialTheme.typography.titleSmall)
+                    when {
+                        previewLoading -> Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                        preview?.bitmap != null -> Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                lfText(preview.message ?: "Vista previa de imagen."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Image(
+                                bitmap = preview.bitmap.asImageBitmap(),
+                                contentDescription = entry.name,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                            )
+                        }
+                        preview?.text != null -> Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (preview.truncated) {
+                                Text(
+                                    lfText("La vista previa muestra solamente los primeros 512 KB."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            SelectionContainer {
+                                Text(
+                                    text = preview.text,
+                                    modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                        else -> Text(
+                            lfText(preview?.message ?: "Selecciona una imagen o un archivo de texto compatible."),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
