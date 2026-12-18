@@ -25,14 +25,14 @@ internal object ArchivePreviewLoader {
         "bcs", "mapinfo", "umapinfo", "zmapinfo", "textures", "sndinfo",
         "deh", "bex", "csv", "json", "xml", "html", "htm", "css", "js",
         "md", "sh", "c", "h", "cpp", "hpp", "frag", "vert", "shader",
-        "glsl", "anim", "terrain", "modeldef", "lockdefs", "gameinfo",
+        "glsl", "anim", "terrain", "modeldef", "lockdefs", "gameinfo", "zsc",
         "keyconf", "language", "loadacs", "decorate", "wadscript"
     )
     private val textResourceNames = setOf(
         "DECORATE", "MAPINFO", "UMAPINFO", "ZMAPINFO", "TEXTURES", "SNDINFO",
         "GLDEFS", "ANIMDEFS", "MODELDEF", "TERRAIN", "LOCKDEFS", "GAMEINFO",
         "KEYCONF", "LANGUAGE", "LOADACS", "CVARINFO", "MENUDEF", "FONTDEFS",
-        "SBARINFO", "DEHACKED", "BEHAVIOR"
+        "SBARINFO", "DEHACKED", "BEHAVIOR", "TEXTMAP", "ZSCRIPT", "MUSINFO", "VOXELDEF"
     )
 
     fun isImageFileName(name: String): Boolean {
