@@ -422,7 +422,6 @@ internal fun floodFillPixels(
         return kotlin.math.abs((candidate and 0xFF) - (targetColor and 0xFF)) <= allowedDifference
     }
 
-    if (matches(fillColor)) return 0
     val maxPendingSeeds = minOf(pixels.size, MAX_FLOOD_FILL_PENDING_SEEDS)
     var pending = IntArray(minOf(1024, maxPendingSeeds).coerceAtLeast(1))
     var pendingCount = 0
