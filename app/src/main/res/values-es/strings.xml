@@ -310,4 +310,7 @@
     <string name="archive_image_memory" formatted="false">No hay memoria suficiente para preparar la imagen.</string>
     <string name="archive_image_encode" formatted="false">Android no pudo codificar la imagen editada como PNG.</string>
     <string name="archive_image_save_error" formatted="false">No se pudo guardar el PNG editado.</string>
+    <string name="archive_image_show_grid" formatted="false">Mostrar cuadrícula</string>
+    <string name="archive_image_hide_grid" formatted="false">Ocultar cuadrícula</string>
+    <string name="archive_image_reset_view" formatted="false">Restablecer vista</string>
 </resources>
