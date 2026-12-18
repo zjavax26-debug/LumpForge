@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +50,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlin.math.min
@@ -74,6 +74,7 @@ internal fun ArchiveImageEditorDialog(
     val latestColor by rememberUpdatedState(selectedColor)
     val latestEraser by rememberUpdatedState(eraserMode)
     val latestBrushSize by rememberUpdatedState(brushSize)
+    val canvasBackground = MaterialTheme.colorScheme.surfaceVariant
     val palette = listOf(
         Color.White,
         Color.Black,
@@ -180,7 +181,7 @@ internal fun ArchiveImageEditorDialog(
                     val tile = 16.dp.toPx()
                     val light = Color(0xFFF5F5F5)
                     val dark = Color(0xFFD8D8D8)
-                    drawRect(MaterialTheme.colorScheme.surfaceVariant)
+                    drawRect(canvasBackground)
                     var y = 0f
                     var row = 0
                     while (y < size.height) {
