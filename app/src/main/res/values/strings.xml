@@ -331,4 +331,5 @@
     <string name="archive_image_preview_memory" formatted="false">There is not enough memory to prepare the preview.</string>
     <string name="archive_image_apply_memory" formatted="false">There is not enough memory to apply this change.</string>
     <string name="archive_image_saving" formatted="false">Saving PNG…</string>
+    <string name="archive_image_fill_pixel_limit" formatted="false">Flood fill is limited to images up to 8 megapixels to protect memory.</string>
 </resources>
