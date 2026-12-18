@@ -26,9 +26,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -60,6 +62,9 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun ArchiveImageEditorDialog(
@@ -69,13 +74,22 @@ internal fun ArchiveImageEditorDialog(
     onSave: (ByteArray) -> Unit
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+    var renderedBitmap by remember(bitmap) {
+        mutableStateOf(
+            bitmap.copy(Bitmap.Config.ARGB_8888, true)
+                ?: throw IllegalStateException("No hay memoria suficiente para preparar la vista previa.")
+        )
+    }
+    val imageBitmap = remember(renderedBitmap) { renderedBitmap.asImageBitmap() }
+    val coroutineScope = rememberCoroutineScope()
+    var operationInProgress by remember(bitmap) { mutableStateOf(false) }
     var strokes by remember(bitmap) { mutableStateOf(emptyList<ImageEditStroke>()) }
     var redoStrokes by remember(bitmap) { mutableStateOf(emptyList<ImageEditStroke>()) }
     var activePoints by remember(bitmap) { mutableStateOf(emptyList<ImageEditPoint>()) }
     var selectedColor by remember { mutableStateOf(Color.White) }
     var selectedTool by remember { mutableStateOf(ImageEditTool.BRUSH) }
     var brushSize by remember { mutableStateOf(6f) }
+    var fillTolerance by remember { mutableStateOf(0f) }
     var viewportTransform by remember(bitmap) { mutableStateOf(ImageViewportTransform()) }
     var pixelGridVisible by remember(bitmap) { mutableStateOf(false) }
     var viewportSize by remember(bitmap) { mutableStateOf(IntSize.Zero) }
@@ -83,6 +97,7 @@ internal fun ArchiveImageEditorDialog(
     val latestColor by rememberUpdatedState(selectedColor)
     val latestTool by rememberUpdatedState(selectedTool)
     val latestBrushSize by rememberUpdatedState(brushSize)
+    val latestFillTolerance by rememberUpdatedState(fillTolerance)
     val latestViewportTransform by rememberUpdatedState(viewportTransform)
     val canvasBackground = MaterialTheme.colorScheme.surfaceVariant
     val palette = listOf(
@@ -95,6 +110,68 @@ internal fun ArchiveImageEditorDialog(
         Color(0xFFD946EF),
         Color(0xFF8B5CF6)
     )
+
+    DisposableEffect(renderedBitmap) {
+        val bitmapToDispose = renderedBitmap
+        onDispose {
+            if (bitmapToDispose !== bitmap && !bitmapToDispose.isRecycled) {
+                bitmapToDispose.recycle()
+            }
+        }
+    }
+
+    fun commitOperation(operation: ImageEditStroke) {
+        if (operationInProgress) return
+        val source = renderedBitmap
+        operationInProgress = true
+        coroutineScope.launch {
+            try {
+                val nextBitmap = withContext(Dispatchers.Default) {
+                    val copy = source.copy(Bitmap.Config.ARGB_8888, true)
+                        ?: throw IllegalStateException("No hay memoria suficiente para aplicar el cambio.")
+                    try {
+                        ArchiveImageEditor.applyStroke(copy, operation)
+                        copy
+                    } catch (error: Exception) {
+                        copy.recycle()
+                        throw error
+                    }
+                }
+                renderedBitmap = nextBitmap
+                strokes = strokes + operation
+                redoStrokes = emptyList()
+                saveError = null
+            } catch (error: Exception) {
+                saveError = error.localizedMessage ?: "No se pudo aplicar la herramienta."
+            } finally {
+                operationInProgress = false
+            }
+        }
+    }
+
+    fun rebuildHistory(
+        nextStrokes: List<ImageEditStroke>,
+        nextRedoStrokes: List<ImageEditStroke>
+    ) {
+        if (operationInProgress) return
+        operationInProgress = true
+        coroutineScope.launch {
+            try {
+                val rebuilt = withContext(Dispatchers.Default) {
+                    ArchiveImageEditor.renderPreview(bitmap, nextStrokes)
+                }
+                renderedBitmap = rebuilt
+                strokes = nextStrokes
+                redoStrokes = nextRedoStrokes
+                activePoints = emptyList()
+                saveError = null
+            } catch (error: Exception) {
+                saveError = error.localizedMessage ?: "No se pudo reconstruir el historial de edición."
+            } finally {
+                operationInProgress = false
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -137,7 +214,8 @@ internal fun ArchiveImageEditorDialog(
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .onSizeChanged { viewportSize = it }
-                        .pointerInput(bitmap, brushSize, selectedTool, selectedColor) {
+                        .pointerInput(bitmap, brushSize, selectedTool, selectedColor, fillTolerance, operationInProgress) {
+                            if (operationInProgress) return@pointerInput
                             fun imagePoint(
                                 position: Offset,
                                 transform: ImageViewportTransform
@@ -256,9 +334,9 @@ internal fun ArchiveImageEditorDialog(
                                 if (!transforming && points.isNotEmpty()) {
                                     if (latestTool == ImageEditTool.EYEDROPPER) {
                                         val sample = points.last()
-                                        val x = sample.x.toInt().coerceIn(0, bitmap.width - 1)
-                                        val y = sample.y.toInt().coerceIn(0, bitmap.height - 1)
-                                        selectedColor = Color(bitmap.getPixel(x, y))
+                                        val x = sample.x.toInt().coerceIn(0, renderedBitmap.width - 1)
+                                        val y = sample.y.toInt().coerceIn(0, renderedBitmap.height - 1)
+                                        selectedColor = Color(renderedBitmap.getPixel(x, y))
                                         selectedTool = ImageEditTool.BRUSH
                                     } else {
                                         val shapeTool = latestTool in setOf(
@@ -271,13 +349,15 @@ internal fun ArchiveImageEditorDialog(
                                         } else {
                                             points.toList()
                                         }
-                                        strokes = strokes + ImageEditStroke(
-                                            points = finalPoints,
-                                            color = latestColor.toArgb(),
-                                            width = latestBrushSize,
-                                            tool = latestTool
+                                        commitOperation(
+                                            ImageEditStroke(
+                                                points = finalPoints,
+                                                color = latestColor.toArgb(),
+                                                width = latestBrushSize,
+                                                tool = latestTool,
+                                                tolerance = latestFillTolerance.roundToInt()
+                                            )
                                         )
-                                        redoStrokes = emptyList()
                                     }
                                 }
                                 activePoints = emptyList()
@@ -339,18 +419,21 @@ internal fun ArchiveImageEditorDialog(
                         translate(left, top)
                         scale(pixelScale, pixelScale, pivot = Offset.Zero)
                     }) {
-                        drawImage(imageBitmap, dstSize = IntSize(bitmap.width, bitmap.height))
-                        (strokes + listOfNotNull(
-                            activePoints.takeIf { it.isNotEmpty() }?.let {
+                        drawImage(imageBitmap, dstSize = IntSize(renderedBitmap.width, renderedBitmap.height))
+                        activePoints.takeIf {
+                            it.isNotEmpty() && selectedTool !in setOf(
+                                ImageEditTool.FILL,
+                                ImageEditTool.EYEDROPPER
+                            )
+                        }?.let {
+                            drawImageStroke(
                                 ImageEditStroke(
                                     points = it,
                                     color = selectedColor.toArgb(),
                                     width = brushSize,
                                     tool = selectedTool
                                 )
-                            }
-                        )).forEach { stroke ->
-                            drawImageStroke(stroke)
+                            )
                         }
 
                         // Draw one grid line at each source-pixel boundary only when
@@ -454,6 +537,7 @@ internal fun ArchiveImageEditorDialog(
                         ImageEditTool.RECTANGLE to "Rectángulo",
                         ImageEditTool.ELLIPSE to "Elipse",
                         ImageEditTool.ERASER to "Borrador",
+                        ImageEditTool.FILL to "Bote de pintura",
                         ImageEditTool.EYEDROPPER to "Cuentagotas"
                     )
                     tools.forEach { (tool, label) ->
@@ -481,12 +565,29 @@ internal fun ArchiveImageEditorDialog(
                             ImageEditTool.LINE -> "Línea activa"
                             ImageEditTool.RECTANGLE -> "Rectángulo activo"
                             ImageEditTool.ELLIPSE -> "Elipse activa"
-                            ImageEditTool.EYEDROPPER -> "Cuentagotas activo: toca un píxel del PNG original."
+                            ImageEditTool.FILL -> "Bote de pintura activo"
+                            ImageEditTool.EYEDROPPER -> "Cuentagotas activo: toca un píxel de la imagen visible."
                         }
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
+
+                if (selectedTool == ImageEditTool.FILL) {
+                    Text(
+                        lfText("Tolerancia del relleno") + ": " + fillTolerance.roundToInt(),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Slider(
+                        value = fillTolerance,
+                        onValueChange = {
+                            fillTolerance = it
+                            saveError = null
+                        },
+                        valueRange = 0f..128f,
+                        enabled = !operationInProgress
+                    )
+                }
 
                 Row(
                     modifier = Modifier
@@ -533,30 +634,32 @@ internal fun ArchiveImageEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(
-                        enabled = strokes.isNotEmpty(),
+                        enabled = strokes.isNotEmpty() && !operationInProgress,
                         onClick = {
-                            redoStrokes = redoStrokes + strokes.last()
-                            strokes = strokes.dropLast(1)
-                            saveError = null
+                            rebuildHistory(
+                                nextStrokes = strokes.dropLast(1),
+                                nextRedoStrokes = redoStrokes + strokes.last()
+                            )
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text(lfText("Deshacer")) }
                     OutlinedButton(
-                        enabled = redoStrokes.isNotEmpty(),
+                        enabled = redoStrokes.isNotEmpty() && !operationInProgress,
                         onClick = {
-                            strokes = strokes + redoStrokes.last()
-                            redoStrokes = redoStrokes.dropLast(1)
-                            saveError = null
+                            rebuildHistory(
+                                nextStrokes = strokes + redoStrokes.last(),
+                                nextRedoStrokes = redoStrokes.dropLast(1)
+                            )
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text(lfText("Rehacer")) }
                     OutlinedButton(
-                        enabled = strokes.isNotEmpty(),
+                        enabled = strokes.isNotEmpty() && !operationInProgress,
                         onClick = {
-                            redoStrokes = redoStrokes + strokes
-                            strokes = emptyList()
-                            activePoints = emptyList()
-                            saveError = null
+                            rebuildHistory(
+                                nextStrokes = emptyList(),
+                                nextRedoStrokes = redoStrokes + strokes
+                            )
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text(lfText("Restablecer")) }
@@ -567,6 +670,13 @@ internal fun ArchiveImageEditorDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (operationInProgress) {
+                    Text(
+                        lfText("Aplicando cambio…"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 saveError?.let {
                     Text(
                         lfText(it),
@@ -583,7 +693,7 @@ internal fun ArchiveImageEditorDialog(
                         modifier = Modifier.weight(1f)
                     ) { Text(lfText("Cancelar")) }
                     OutlinedButton(
-                        enabled = strokes.isNotEmpty(),
+                        enabled = strokes.isNotEmpty() && !operationInProgress,
                         onClick = {
                             try {
                                 onSave(ArchiveImageEditor.encodePng(bitmap, strokes))
@@ -665,6 +775,6 @@ private fun DrawScope.drawImageStroke(stroke: ImageEditStroke) {
                 blendMode = blend
             )
         }
-        ImageEditTool.EYEDROPPER -> Unit
+        ImageEditTool.EYEDROPPER, ImageEditTool.FILL -> Unit
     }
 }
