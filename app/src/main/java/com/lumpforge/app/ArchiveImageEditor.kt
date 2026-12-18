@@ -15,11 +15,20 @@ internal data class ImageEditPoint(
     val y: Float
 )
 
+internal enum class ImageEditTool {
+    BRUSH,
+    ERASER,
+    LINE,
+    RECTANGLE,
+    ELLIPSE,
+    EYEDROPPER
+}
+
 internal data class ImageEditStroke(
     val points: List<ImageEditPoint>,
     val color: Int,
     val width: Float,
-    val eraser: Boolean = false
+    val tool: ImageEditTool = ImageEditTool.BRUSH
 )
 
 /**
@@ -228,27 +237,70 @@ internal object ArchiveImageEditor {
                     strokeWidth = stroke.width.coerceIn(1f, 128f)
                     strokeCap = Paint.Cap.ROUND
                     strokeJoin = Paint.Join.ROUND
-                    if (stroke.eraser) {
+                    if (stroke.tool == ImageEditTool.ERASER) {
                         xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
                     }
                 }
 
-                if (stroke.points.size == 1) {
-                    paint.style = Paint.Style.FILL
-                    canvas.drawCircle(
-                        stroke.points.first().x,
-                        stroke.points.first().y,
-                        paint.strokeWidth / 2f,
-                        paint
-                    )
-                } else {
-                    val path = Path().apply {
-                        moveTo(stroke.points.first().x, stroke.points.first().y)
-                        stroke.points.drop(1).forEach { point ->
-                            lineTo(point.x, point.y)
+                val first = stroke.points.first()
+                val last = stroke.points.last()
+                when (stroke.tool) {
+                    ImageEditTool.LINE -> {
+                        if (stroke.points.size == 1) {
+                            paint.style = Paint.Style.FILL
+                            canvas.drawCircle(first.x, first.y, paint.strokeWidth / 2f, paint)
+                        } else {
+                            canvas.drawLine(first.x, first.y, last.x, last.y, paint)
                         }
                     }
-                    canvas.drawPath(path, paint)
+                    ImageEditTool.RECTANGLE -> {
+                        if (stroke.points.size == 1) {
+                            paint.style = Paint.Style.FILL
+                            canvas.drawCircle(first.x, first.y, paint.strokeWidth / 2f, paint)
+                        } else {
+                            canvas.drawRect(
+                                minOf(first.x, last.x),
+                                minOf(first.y, last.y),
+                                maxOf(first.x, last.x),
+                                maxOf(first.y, last.y),
+                                paint
+                            )
+                        }
+                    }
+                    ImageEditTool.ELLIPSE -> {
+                        if (stroke.points.size == 1) {
+                            paint.style = Paint.Style.FILL
+                            canvas.drawCircle(first.x, first.y, paint.strokeWidth / 2f, paint)
+                        } else {
+                            canvas.drawOval(
+                                minOf(first.x, last.x),
+                                minOf(first.y, last.y),
+                                maxOf(first.x, last.x),
+                                maxOf(first.y, last.y),
+                                paint
+                            )
+                        }
+                    }
+                    ImageEditTool.BRUSH, ImageEditTool.ERASER -> {
+                        if (stroke.points.size == 1) {
+                            paint.style = Paint.Style.FILL
+                            canvas.drawCircle(
+                                first.x,
+                                first.y,
+                                paint.strokeWidth / 2f,
+                                paint
+                            )
+                        } else {
+                            val path = Path().apply {
+                                moveTo(first.x, first.y)
+                                stroke.points.drop(1).forEach { point ->
+                                    lineTo(point.x, point.y)
+                                }
+                            }
+                            canvas.drawPath(path, paint)
+                        }
+                    }
+                    ImageEditTool.EYEDROPPER -> Unit
                 }
             }
 
