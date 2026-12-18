@@ -321,4 +321,13 @@
     <string name="archive_image_rectangle_active" formatted="false">Rectangle tool active</string>
     <string name="archive_image_ellipse_active" formatted="false">Ellipse tool active</string>
     <string name="archive_image_eyedropper_active" formatted="false">Eyedropper: tap a pixel in the original PNG.</string>
+    <string name="archive_image_fill" formatted="false">Paint bucket</string>
+    <string name="archive_image_fill_active" formatted="false">Paint bucket active</string>
+    <string name="archive_image_fill_tolerance" formatted="false">Fill tolerance</string>
+    <string name="archive_image_applying" formatted="false">Applying change…</string>
+    <string name="archive_image_apply_error" formatted="false">Could not apply the selected tool.</string>
+    <string name="archive_image_history_error" formatted="false">Could not rebuild the editing history.</string>
+    <string name="archive_image_fill_complex" formatted="false">This region is too complex to fill safely.</string>
+    <string name="archive_image_preview_memory" formatted="false">There is not enough memory to prepare the preview.</string>
+    <string name="archive_image_apply_memory" formatted="false">There is not enough memory to apply this change.</string>
 </resources>
