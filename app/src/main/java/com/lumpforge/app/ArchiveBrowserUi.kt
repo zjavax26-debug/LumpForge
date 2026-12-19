@@ -375,7 +375,7 @@ internal fun ZipArchiveBrowser(
     onReplaceEntry: (LumpArchiveEntry) -> Unit,
     onEditEntry: (LumpArchiveEntry, ArchivePreviewResult) -> Unit,
     onEditImage: (LumpArchiveEntry) -> Unit
- ) {
+) {
     var searchQuery by remember(archive, currentPrefix) { mutableStateOf("") }
     var searchWholeArchive by remember(archive, currentPrefix) { mutableStateOf(false) }
     var selectedFilter by remember(archive, currentPrefix) { mutableStateOf("all") }
@@ -891,8 +891,7 @@ internal fun ZipArchiveBrowser(
             }
         }
     }
-
-
+}
 
 @Composable
 internal fun ArchiveTextEditorDialog(

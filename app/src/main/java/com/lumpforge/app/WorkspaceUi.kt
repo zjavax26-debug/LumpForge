@@ -1,5 +1,6 @@
 package com.lumpforge.app
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -112,6 +113,7 @@ internal fun WorkspaceGlyph(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun WorkspaceTabStrip(
     tabs: List<WorkspaceTab>,
