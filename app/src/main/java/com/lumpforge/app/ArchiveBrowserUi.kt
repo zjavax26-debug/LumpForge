@@ -374,7 +374,8 @@ internal fun ZipArchiveBrowser(
     onExportEntry: (LumpArchiveEntry) -> Unit,
     onReplaceEntry: (LumpArchiveEntry) -> Unit,
     onEditEntry: (LumpArchiveEntry, ArchivePreviewResult) -> Unit,
-    onEditImage: (LumpArchiveEntry) -> Unit
+    onEditImage: (LumpArchiveEntry) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var searchQuery by remember(archive, currentPrefix) { mutableStateOf("") }
     var searchWholeArchive by remember(archive, currentPrefix) { mutableStateOf(false) }
@@ -435,8 +436,15 @@ internal fun ZipArchiveBrowser(
     LaunchedEffect(selectedEntry?.index) {
         previewExpanded = true
     }
+    LaunchedEffect(multiSelectMode) {
+        if (multiSelectMode) {
+            // Keep the resource list visible while the user selects multiple entries.
+            previewExpanded = false
+            listState.scrollToItem(0)
+        }
+    }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize()) {
         statusMessage?.let {
             Text(
                 lfText(it),
@@ -567,28 +575,41 @@ internal fun ZipArchiveBrowser(
         }
 
         if (multiSelectMode) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
             ) {
-                Text(
-                    selectedCount.toString() + " " + lfText("seleccionados"),
-                    style = MaterialTheme.typography.labelLarge
-                )
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    enabled = visibleSelectableEntries.isNotEmpty(),
-                    onClick = { onSelectVisibleEntries(visibleSelectableEntries) }
-                ) { Text(lfText("Seleccionar visibles")) }
-                TextButton(onClick = onClearEntrySelection) { Text(lfText("Limpiar")) }
-                OutlinedButton(
-                    enabled = selectedCount > 0 &&
-                        selectedCount <= ArchiveBatchExporter.MAX_SELECTED_ENTRIES,
-                    onClick = onExportSelectedEntries
-                ) { Text(lfText("Exportar ZIP")) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        selectedCount.toString() + " " + lfText("seleccionados"),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
+                    )
+                    TextButton(onClick = onClearEntrySelection) {
+                        Text(lfText("Limpiar"), maxLines = 1)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        enabled = visibleSelectableEntries.isNotEmpty(),
+                        onClick = { onSelectVisibleEntries(visibleSelectableEntries) }
+                    ) { Text(lfText("Seleccionar visibles"), maxLines = 1) }
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(
+                        enabled = selectedCount > 0 &&
+                            selectedCount <= ArchiveBatchExporter.MAX_SELECTED_ENTRIES,
+                        onClick = onExportSelectedEntries
+                    ) { Text(lfText("Exportar ZIP"), maxLines = 1) }
+                }
             }
         } else {
             Row(
@@ -705,7 +726,7 @@ internal fun ZipArchiveBrowser(
             )
         }
 
-        selectedEntry?.let { entry ->
+        if (!multiSelectMode) selectedEntry?.let { entry ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -2569,6 +2569,7 @@ private fun LumpForgeApp(
                 }
 
                 openedZip != null && zipArchive != null -> ZipArchiveBrowser(
+                    modifier = Modifier.weight(1f),
                     archive = zipArchive!!,
                     selectedEntry = selectedArchiveEntry,
                     currentPrefix = zipFolderPrefix,
