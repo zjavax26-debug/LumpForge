@@ -374,4 +374,41 @@
     <string name="archive_image_rotate_counterclockwise" formatted="false">Rotar ↺</string>
     <string name="archive_image_transform_bounds_error" formatted="false">La transformación no cabe dentro de los límites de la imagen.</string>
     <string name="archive_image_transform_missing" formatted="false">No hay contenido seleccionado para transformar.</string>
+
+    <string name="archive_search" formatted="false">Buscar recursos</string>
+    <string name="archive_clear" formatted="false">Limpiar</string>
+    <string name="archive_search_all" formatted="false">Buscar en todo el archivo</string>
+    <string name="archive_search_folder" formatted="false">Buscar en esta carpeta</string>
+    <string name="archive_select_mode" formatted="false">Seleccionar</string>
+    <string name="archive_finish_selection" formatted="false">Terminar selección</string>
+    <string name="archive_sort_name_desc" formatted="false">Nombre ↓</string>
+    <string name="archive_sort_size_desc" formatted="false">Tamaño ↓</string>
+    <string name="archive_sort_original" formatted="false">Orden original</string>
+    <string name="archive_sort_name_asc" formatted="false">Nombre ↑</string>
+    <string name="archive_sort_name_az" formatted="false">Nombre A–Z</string>
+    <string name="archive_sort_name_za" formatted="false">Nombre Z–A</string>
+    <string name="archive_sort_largest" formatted="false">Mayor tamaño</string>
+    <string name="archive_filter_all" formatted="false">Todo</string>
+    <string name="archive_filter_folders" formatted="false">Carpetas</string>
+    <string name="archive_filter_images" formatted="false">Imágenes</string>
+    <string name="archive_filter_text" formatted="false">Texto</string>
+    <string name="archive_filter_audio" formatted="false">Audio</string>
+    <string name="archive_filter_other" formatted="false">Otros</string>
+    <string name="archive_filter_unsafe" formatted="false">Rutas inseguras</string>
+    <string name="archive_selected_count" formatted="false">seleccionados</string>
+    <string name="archive_select_visible" formatted="false">Seleccionar visibles</string>
+    <string name="archive_export_zip" formatted="false">Exportar ZIP</string>
+    <string name="archive_whole_archive" formatted="false">Todo el archivo</string>
+    <string name="archive_no_search_results" formatted="false">No hay resultados para esta búsqueda.</string>
+    <string name="archive_no_filter_results" formatted="false">No hay recursos que coincidan con el filtro.</string>
+    <string name="archive_collapse_preview" formatted="false">Contraer</string>
+    <string name="archive_expand_preview" formatted="false">Expandir</string>
+    <string name="archive_batch_exported" formatted="false">Exportación múltiple completada.</string>
+    <string name="archive_batch_select_first" formatted="false">Selecciona al menos un recurso para exportar.</string>
+    <string name="archive_batch_limit_count" formatted="false">Puedes exportar un máximo de 500 recursos a la vez.</string>
+    <string name="archive_batch_unsafe" formatted="false">No se pueden exportar carpetas ni rutas inseguras.</string>
+    <string name="archive_batch_limit_entry" formatted="false">Cada recurso debe tener un tamaño máximo de 64 MB.</string>
+    <string name="archive_batch_limit_total" formatted="false">La selección supera el límite combinado de 256 MB.</string>
+    <string name="archive_batch_error" formatted="false">No se pudieron exportar los recursos seleccionados.</string>
+    <string name="archive_batch_prepare_error" formatted="false">No se pudo preparar la exportación múltiple.</string>
 </resources>

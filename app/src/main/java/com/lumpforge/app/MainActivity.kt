@@ -295,6 +295,9 @@ private fun LumpForgeApp(
     var isLoadingZip by remember { mutableStateOf(false) }
     var zipFolderPrefix by remember { mutableStateOf("") }
     var selectedArchiveEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
+    var selectedArchiveEntryIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var pendingZipBatchExportEntries by remember { mutableStateOf<List<LumpArchiveEntry>>(emptyList()) }
+    var pendingZipBatchExportSource by remember { mutableStateOf<File?>(null) }
     var zipPreviewResult by remember { mutableStateOf<ArchivePreviewResult?>(null) }
     var isLoadingZipPreview by remember { mutableStateOf(false) }
     var archiveAudioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -422,6 +425,7 @@ private fun LumpForgeApp(
         zipStatusMessage = null
         selectedEntry = null
         selectedArchiveEntry = null
+        selectedArchiveEntryIndices = emptySet()
         zipFolderPrefix = ""
         if (extension == "wad") {
             openedZip = null
@@ -443,6 +447,7 @@ private fun LumpForgeApp(
         zipStatusMessage = null
         selectedEntry = null
         selectedArchiveEntry = null
+        selectedArchiveEntryIndices = emptySet()
         zipFolderPrefix = ""
         if (tab.format == "WAD") {
             openedZip = null
@@ -1297,6 +1302,67 @@ private fun LumpForgeApp(
                     }
                 }
             }
+        }
+    }
+
+    val zipBatchExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        val source = pendingZipBatchExportSource
+        val batchEntries = pendingZipBatchExportEntries
+        pendingZipBatchExportSource = null
+        pendingZipBatchExportEntries = emptyList()
+        if (uri != null && source != null && batchEntries.isNotEmpty()) {
+            coroutineScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Android could not create the batch export ZIP.")
+                        ArchiveBatchExporter.write(source, batchEntries, output)
+                    }
+                    zipStatusMessage = "Exportación múltiple completada."
+                    selectedArchiveEntryIndices = emptySet()
+                } catch (error: Exception) {
+                    zipLoadError = error.localizedMessage ?: "No se pudieron exportar los recursos seleccionados."
+                }
+            }
+        }
+    }
+
+    fun startZipBatchExport() {
+        try {
+            val source = zipBackingFile
+                ?: throw IllegalStateException("The source archive is no longer open.")
+            val archive = zipArchive
+                ?: throw IllegalStateException("The archive index is not ready.")
+            val selected = selectedArchiveEntryIndices.sorted().map { index ->
+                archive.entries.getOrNull(index)
+                    ?: throw IllegalStateException("The selection changed. Select the resources again.")
+            }
+            require(selected.isNotEmpty()) { "Selecciona al menos un recurso para exportar." }
+            require(selected.size <= ArchiveBatchExporter.MAX_SELECTED_ENTRIES) {
+                "Puedes exportar un máximo de 500 recursos a la vez."
+            }
+            var totalBytes = 0L
+            selected.forEach { entry ->
+                require(!entry.isDirectory && !entry.unsafePath) {
+                    "No se pueden exportar carpetas ni rutas inseguras."
+                }
+                require(entry.size in 0L..LumpArchiveReader.MAX_SELECTED_ENTRY_BYTES) {
+                    "Cada recurso debe tener un tamaño máximo de 64 MB."
+                }
+                totalBytes = Math.addExact(totalBytes, entry.size)
+            }
+            require(totalBytes <= ArchiveBatchExporter.MAX_TOTAL_BYTES) {
+                "La selección supera el límite combinado de 256 MB."
+            }
+            pendingZipBatchExportSource = source
+            pendingZipBatchExportEntries = selected
+            val archiveName = openedZip?.name ?: "archive.zip"
+            val baseName = archiveName.substringBeforeLast('.', archiveName)
+            zipBatchExporter.launch(baseName + "_selected.zip")
+        } catch (error: Exception) {
+            zipLoadError = error.localizedMessage ?: "No se pudo preparar la exportación múltiple."
         }
     }
 
@@ -2512,6 +2578,19 @@ private fun LumpForgeApp(
                     audioPlaybackEntryIndex = archiveAudioEntryIndex,
                     audioPlaybackState = archiveAudioPlaybackState,
                     audioPlaybackStatus = archiveAudioStatus,
+                    selectedEntryIndices = selectedArchiveEntryIndices,
+                    onToggleEntrySelection = { entry ->
+                        selectedArchiveEntryIndices = if (entry.index in selectedArchiveEntryIndices) {
+                            selectedArchiveEntryIndices - entry.index
+                        } else {
+                            selectedArchiveEntryIndices + entry.index
+                        }
+                    },
+                    onSelectVisibleEntries = { visibleEntries ->
+                        selectedArchiveEntryIndices = selectedArchiveEntryIndices + visibleEntries.map { it.index }
+                    },
+                    onClearEntrySelection = { selectedArchiveEntryIndices = emptySet() },
+                    onExportSelectedEntries = { startZipBatchExport() },
                     onToggleAudioPlayback = { toggleArchiveAudioPlayback(it) },
                     onStopAudioPlayback = { stopArchiveAudio() },
                     onOpenFolder = {

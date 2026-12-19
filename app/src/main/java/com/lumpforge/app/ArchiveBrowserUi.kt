@@ -2,6 +2,10 @@ package com.lumpforge.app
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,16 +14,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,13 +39,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -235,6 +257,99 @@ internal fun LargeFileHome(
     }
 }
 
+internal fun buildArchiveSearchRows(archive: LumpArchiveIndex): List<ArchiveBrowserRow> =
+    archive.entries.asSequence()
+        .filterNot { it.isDirectory }
+        .map { entry ->
+            val normalizedPath = entry.name.replace('\\', '/')
+            ArchiveBrowserRow(
+                key = "entry-" + entry.index,
+                name = normalizedPath,
+                path = normalizedPath,
+                isDirectory = false,
+                entry = entry,
+                size = entry.size,
+                unsafePath = entry.unsafePath
+            )
+        }
+        .toList()
+
+private fun archiveRowMatchesFilter(row: ArchiveBrowserRow, filter: String): Boolean {
+    val entry = row.entry
+    return when (filter) {
+        "folders" -> row.isDirectory
+        "images" -> !row.isDirectory && ArchivePreviewLoader.isImageFileName(row.path)
+        "text" -> !row.isDirectory && ArchivePreviewLoader.isTextFileName(row.path)
+        "audio" -> !row.isDirectory && ArchivePreviewLoader.isAudioFileName(row.path)
+        "unsafe" -> row.unsafePath
+        "other" -> !row.isDirectory && entry != null &&
+            !ArchivePreviewLoader.isImageFileName(row.path) &&
+            !ArchivePreviewLoader.isTextFileName(row.path) &&
+            !ArchivePreviewLoader.isAudioFileName(row.path)
+        else -> true
+    }
+}
+
+@Composable
+private fun ArchiveFastScrollRail(
+    listState: LazyListState,
+    itemCount: Int,
+    modifier: Modifier = Modifier
+) {
+    if (itemCount < 14) return
+    val scope = rememberCoroutineScope()
+    var heightPx by remember { mutableIntStateOf(0) }
+    var dragProgress by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
+    val layout = listState.layoutInfo
+    val visibleCount = layout.visibleItemsInfo.size.coerceAtLeast(1)
+    val maxFirstIndex = (itemCount - visibleCount).coerceAtLeast(1)
+    val currentProgress = (listState.firstVisibleItemIndex.toFloat() / maxFirstIndex)
+        .coerceIn(0f, 1f)
+    LaunchedEffect(currentProgress, isDragging) {
+        if (!isDragging) dragProgress = currentProgress
+    }
+    val railColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    val thumbColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
+    androidx.compose.foundation.Canvas(
+        modifier = modifier
+            .width(24.dp)
+            .onSizeChanged { heightPx = it.height }
+            .draggable(
+                orientation = Orientation.Vertical,
+                onDragStarted = {
+                    isDragging = true
+                    dragProgress = currentProgress
+                },
+                onDragStopped = { isDragging = false },
+                state = rememberDraggableState { delta ->
+                    if (heightPx > 0) {
+                        dragProgress = (dragProgress + delta / heightPx.toFloat()).coerceIn(0f, 1f)
+                        val target = (dragProgress * maxFirstIndex).roundToInt()
+                        scope.launch { listState.scrollToItem(target.coerceIn(0, maxFirstIndex)) }
+                    }
+                }
+            )
+    ) {
+        val railX = size.width / 2f
+        drawRoundRect(
+            color = railColor,
+            topLeft = Offset(railX - 2.dp.toPx(), 3.dp.toPx()),
+            size = Size(4.dp.toPx(), (size.height - 6.dp.toPx()).coerceAtLeast(1f))
+        )
+        val trackHeight = (size.height - 6.dp.toPx()).coerceAtLeast(1f)
+        val thumbHeight = (trackHeight * (visibleCount.toFloat() / itemCount).coerceIn(0.08f, 0.42f))
+            .coerceAtLeast(24.dp.toPx())
+            .coerceAtMost(trackHeight)
+        val top = 3.dp.toPx() + (trackHeight - thumbHeight) * dragProgress
+        drawRoundRect(
+            color = thumbColor,
+            topLeft = Offset(railX - 3.dp.toPx(), top),
+            size = Size(6.dp.toPx(), thumbHeight)
+        )
+    }
+}
+
 @Composable
 internal fun ZipArchiveBrowser(
     archive: LumpArchiveIndex,
@@ -246,6 +361,11 @@ internal fun ZipArchiveBrowser(
     audioPlaybackEntryIndex: Int,
     audioPlaybackState: String,
     audioPlaybackStatus: String?,
+    selectedEntryIndices: Set<Int>,
+    onToggleEntrySelection: (LumpArchiveEntry) -> Unit,
+    onSelectVisibleEntries: (List<LumpArchiveEntry>) -> Unit,
+    onClearEntrySelection: () -> Unit,
+    onExportSelectedEntries: () -> Unit,
     onToggleAudioPlayback: (LumpArchiveEntry) -> Unit,
     onStopAudioPlayback: () -> Unit,
     onOpenFolder: (String) -> Unit,
@@ -255,10 +375,67 @@ internal fun ZipArchiveBrowser(
     onReplaceEntry: (LumpArchiveEntry) -> Unit,
     onEditEntry: (LumpArchiveEntry, ArchivePreviewResult) -> Unit,
     onEditImage: (LumpArchiveEntry) -> Unit
-) {
-    val rows = remember(archive, currentPrefix) {
-        buildArchiveBrowserRows(archive, currentPrefix)
+ ) {
+    var searchQuery by remember(archive, currentPrefix) { mutableStateOf("") }
+    var searchWholeArchive by remember(archive, currentPrefix) { mutableStateOf(false) }
+    var selectedFilter by remember(archive, currentPrefix) { mutableStateOf("all") }
+    var selectedSort by remember(archive, currentPrefix) { mutableStateOf("name_asc") }
+    var multiSelectMode by remember(archive, currentPrefix) { mutableStateOf(false) }
+    var previewExpanded by remember(archive) { mutableStateOf(true) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    val rows = remember(
+        archive, currentPrefix, searchQuery, searchWholeArchive, selectedFilter, selectedSort
+    ) {
+        val sourceRows = if (searchWholeArchive && searchQuery.isNotBlank()) {
+            buildArchiveSearchRows(archive)
+        } else {
+            buildArchiveBrowserRows(archive, currentPrefix)
+        }
+        val query = searchQuery.trim().lowercase(Locale.ROOT)
+        val filtered = sourceRows.filter { row ->
+            val matchesQuery = query.isEmpty() ||
+                row.name.lowercase(Locale.ROOT).contains(query) ||
+                row.path.lowercase(Locale.ROOT).contains(query) ||
+                row.entry?.name?.lowercase(Locale.ROOT)?.contains(query) == true
+            matchesQuery && archiveRowMatchesFilter(row, selectedFilter)
+        }
+        when (selectedSort) {
+            "name_desc" -> filtered.sortedWith(
+                compareByDescending<ArchiveBrowserRow> { it.isDirectory }
+                    .thenByDescending { it.name.lowercase(Locale.ROOT) }
+                    .thenBy { it.entry?.index ?: -1 }
+            )
+            "size_desc" -> filtered.sortedWith(
+                compareByDescending<ArchiveBrowserRow> { it.isDirectory }
+                    .thenByDescending { it.size }
+                    .thenBy { it.name.lowercase(Locale.ROOT) }
+            )
+            "archive" -> filtered.sortedBy { it.entry?.index ?: -1 }
+            else -> filtered.sortedWith(
+                compareByDescending<ArchiveBrowserRow> { it.isDirectory }
+                    .thenBy { it.name.lowercase(Locale.ROOT) }
+                    .thenBy { it.entry?.index ?: -1 }
+            )
+        }
     }
+
+    val visibleSelectableEntries = rows.mapNotNull { row ->
+        row.entry?.takeIf {
+            !row.isDirectory && !it.unsafePath &&
+                it.size in 0L..LumpArchiveReader.MAX_SELECTED_ENTRY_BYTES
+        }
+    }
+    val selectedCount = selectedEntryIndices.size
+
+    LaunchedEffect(rows) {
+        listState.scrollToItem(0)
+    }
+    LaunchedEffect(selectedEntry?.index) {
+        previewExpanded = true
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         statusMessage?.let {
             Text(
@@ -271,13 +448,13 @@ internal fun ZipArchiveBrowser(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             )
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -301,90 +478,260 @@ internal fun ZipArchiveBrowser(
                 }
             }
         }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            singleLine = true,
+            label = { Text(lfText("Buscar recursos")) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    TextButton(onClick = { searchQuery = "" }) { Text(lfText("Limpiar")) }
+                }
+            }
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                lfText("Contenido") + if (currentPrefix.isEmpty()) "" else " / " + currentPrefix.trimEnd('/'),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1
-            )
-            if (currentPrefix.isNotEmpty()) {
-                TextButton(onClick = onGoUp) { Text(lfText("Subir nivel")) }
+            TextButton(onClick = { searchWholeArchive = !searchWholeArchive }) {
+                Text(lfText(if (searchWholeArchive) "Buscar en todo el archivo" else "Buscar en esta carpeta"))
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = {
+                multiSelectMode = !multiSelectMode
+                if (!multiSelectMode) onClearEntrySelection()
+            }) {
+                Text(lfText(if (multiSelectMode) "Terminar selección" else "Seleccionar"))
+            }
+            Box {
+                TextButton(onClick = { sortMenuExpanded = true }) {
+                    Text(lfText(when (selectedSort) {
+                        "name_desc" -> "Nombre ↓"
+                        "size_desc" -> "Tamaño ↓"
+                        "archive" -> "Orden original"
+                        else -> "Nombre ↑"
+                    }))
+                }
+                DropdownMenu(
+                    expanded = sortMenuExpanded,
+                    onDismissRequest = { sortMenuExpanded = false }
+                ) {
+                    listOf(
+                        "name_asc" to "Nombre A–Z",
+                        "name_desc" to "Nombre Z–A",
+                        "size_desc" to "Mayor tamaño",
+                        "archive" to "Orden original"
+                    ).forEach { (value, label) ->
+                        DropdownMenuItem(
+                            text = { Text(lfText(label)) },
+                            onClick = {
+                                selectedSort = value
+                                sortMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                "all" to "Todo",
+                "folders" to "Carpetas",
+                "images" to "Imágenes",
+                "text" to "Texto",
+                "audio" to "Audio",
+                "other" to "Otros",
+                "unsafe" to "Rutas inseguras"
+            ).forEach { (value, label) ->
+                FilterChip(
+                    selected = selectedFilter == value,
+                    onClick = { selectedFilter = value },
+                    label = { Text(lfText(label), maxLines = 1) }
+                )
+            }
+        }
+
+        if (multiSelectMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    selectedCount.toString() + " " + lfText("seleccionados"),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    enabled = visibleSelectableEntries.isNotEmpty(),
+                    onClick = { onSelectVisibleEntries(visibleSelectableEntries) }
+                ) { Text(lfText("Seleccionar visibles")) }
+                TextButton(onClick = onClearEntrySelection) { Text(lfText("Limpiar")) }
+                OutlinedButton(
+                    enabled = selectedCount > 0 &&
+                        selectedCount <= ArchiveBatchExporter.MAX_SELECTED_ENTRIES,
+                    onClick = onExportSelectedEntries
+                ) { Text(lfText("Exportar ZIP")) }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    lfText("Contenido") + if (currentPrefix.isEmpty()) "" else " / " + currentPrefix.trimEnd('/'),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1
+                )
+                if (searchWholeArchive && searchQuery.isNotBlank()) {
+                    Text(lfText("Todo el archivo"), style = MaterialTheme.typography.labelSmall)
+                } else if (currentPrefix.isNotEmpty()) {
+                    TextButton(onClick = onGoUp) { Text(lfText("Subir nivel")) }
+                }
             }
         }
         HorizontalDivider()
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            items(rows, key = { it.key }) { row ->
-                val selected = selectedEntry?.index == row.entry?.index
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (row.isDirectory) onOpenFolder(row.path)
-                            else row.entry?.let(onSelectEntry)
-                        },
-                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                    else MaterialTheme.colorScheme.surface
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(if (row.isDirectory) "📁" else if (row.unsafePath) "⚠️" else "📄")
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                row.name,
-                                maxLines = 1,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                if (row.isDirectory) lfText("Carpeta")
-                                else "#" + (row.entry?.index?.toString() ?: "-") + " · " + formatSize(row.size) +
-                                    if (row.unsafePath) " · " + lfText("Ruta no segura") else "",
-                                maxLines = 1,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (row.unsafePath) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (row.isDirectory) {
-                            Text("›", color = MaterialTheme.colorScheme.primary)
-                        } else if (row.duplicateOrdinal > 1) {
-                            Text(
-                                lfText("Duplicado"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(end = 22.dp),
+                state = listState
+            ) {
+                if (rows.isEmpty()) {
+                    item(key = "empty-results") {
+                        Text(
+                            lfText(if (searchQuery.isNotBlank()) "No hay resultados para esta búsqueda." else "No hay recursos que coincidan con el filtro."),
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                items(rows, key = { it.key }) { row ->
+                    val entry = row.entry
+                    val isActive = selectedEntry?.index == entry?.index && entry != null
+                    val isMultiSelected = entry != null && entry.index in selectedEntryIndices
+                    val canSelect = entry != null && !row.isDirectory && !entry.unsafePath &&
+                        entry.size in 0L..LumpArchiveReader.MAX_SELECTED_ENTRY_BYTES
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                when {
+                                    row.isDirectory -> onOpenFolder(row.path)
+                                    entry != null && multiSelectMode && canSelect ->
+                                        onToggleEntrySelection(entry)
+                                    entry != null -> onSelectEntry(entry)
+                                }
+                            },
+                        color = if (isMultiSelected) MaterialTheme.colorScheme.tertiaryContainer
+                        else if (isActive) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surface
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (multiSelectMode && !row.isDirectory) {
+                                androidx.compose.material3.Checkbox(
+                                    checked = isMultiSelected,
+                                    enabled = canSelect,
+                                    onCheckedChange = {
+                                        if (entry != null && canSelect) onToggleEntrySelection(entry)
+                                    }
+                                )
+                            } else {
+                                Text(if (row.isDirectory) "📁" else if (row.unsafePath) "⚠️" else "📄")
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    row.name,
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    if (row.isDirectory) lfText("Carpeta")
+                                    else "#" + (entry?.index?.toString() ?: "-") + " · " + formatSize(row.size) +
+                                        if (row.unsafePath) " · " + lfText("Ruta no segura") else "",
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (row.unsafePath) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (row.isDirectory) {
+                                Text("›", color = MaterialTheme.colorScheme.primary)
+                            } else if (row.duplicateOrdinal > 1 && !searchWholeArchive) {
+                                Text(
+                                    lfText("Duplicado"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                }
             }
+            ArchiveFastScrollRail(
+                listState = listState,
+                itemCount = rows.size,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(24.dp)
+                    .fillMaxHeight()
+            )
         }
+
         selectedEntry?.let { entry ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(10.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer
                 )
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(14.dp)
-                        .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.46f)
+                        .padding(12.dp)
+                        .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * if (previewExpanded) 0.44f else 0.14f)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(lfText("Recurso seleccionado"), style = MaterialTheme.typography.titleSmall)
-                    Text(entry.name, style = MaterialTheme.typography.bodyMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            lfText("Recurso seleccionado"),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        TextButton(onClick = { previewExpanded = !previewExpanded }) {
+                            Text(lfText(if (previewExpanded) "Contraer" else "Expandir"))
+                        }
+                    }
+                    Text(entry.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                     Text(
                         "#" + entry.index + " · " + formatSize(entry.size) +
                             if (entry.unsafePath) " · " + lfText("Ruta no segura") else "",
@@ -405,144 +752,146 @@ internal fun ZipArchiveBrowser(
                             modifier = Modifier.weight(1f)
                         ) { Text(lfText("Reemplazar")) }
                     }
-                    if (preview?.bitmap != null &&
-                        ArchiveImageEditor.isSupportedPngName(entry.name)
-                    ) {
-                        OutlinedButton(
-                            enabled = !entry.unsafePath &&
-                                entry.size in 1L..ArchiveImageEditor.MAX_IMAGE_BYTES,
-                            onClick = { onEditImage(entry) },
-                            modifier = Modifier.fillMaxWidth()
+                    if (previewExpanded) {
+                        if (preview?.bitmap != null &&
+                            ArchiveImageEditor.isSupportedPngName(entry.name)
                         ) {
-                            Text(lfText("Editar imagen"))
+                            OutlinedButton(
+                                enabled = !entry.unsafePath &&
+                                    entry.size in 1L..ArchiveImageEditor.MAX_IMAGE_BYTES,
+                                onClick = { onEditImage(entry) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(lfText("Editar imagen"))
+                            }
+                            if (entry.size > ArchiveImageEditor.MAX_IMAGE_BYTES) {
+                                Text(
+                                    lfText("El PNG supera el límite de 64 MB para edición."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        if (entry.size > ArchiveImageEditor.MAX_IMAGE_BYTES) {
-                            Text(
-                                lfText("El PNG supera el límite de 64 MB para edición."),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        if (preview?.text != null) {
+                            OutlinedButton(
+                                enabled = !preview.truncated &&
+                                    entry.size <= MAX_EDITABLE_ARCHIVE_TEXT_BYTES &&
+                                    !entry.unsafePath,
+                                onClick = { onEditEntry(entry, preview) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(lfText("Editar texto"))
+                            }
+                            if (entry.size > MAX_EDITABLE_ARCHIVE_TEXT_BYTES || preview.truncated) {
+                                Text(
+                                    lfText("Solo se pueden editar textos completos de hasta 256 KB."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                    }
-                    if (preview?.text != null) {
-                        OutlinedButton(
-                            enabled = !preview.truncated &&
-                                entry.size <= MAX_EDITABLE_ARCHIVE_TEXT_BYTES &&
-                                !entry.unsafePath,
-                            onClick = { onEditEntry(entry, preview) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(lfText("Editar texto"))
-                        }
-                        if (entry.size > MAX_EDITABLE_ARCHIVE_TEXT_BYTES || preview.truncated) {
-                            Text(
-                                lfText("Solo se pueden editar textos completos de hasta 256 KB."),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                    Text(lfText("Vista previa"), style = MaterialTheme.typography.titleSmall)
-                    when {
-                        previewLoading -> Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CircularProgressIndicator()
-                        }
-                        preview?.bitmap != null -> Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                lfText(preview.message ?: "Vista previa de imagen."),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Image(
-                                bitmap = preview.bitmap.asImageBitmap(),
-                                contentDescription = entry.name,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
-                            )
-                        }
-                        preview?.audio == true -> Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                lfText(preview.message ?: "Recurso de audio compatible."),
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                        Text(lfText("Vista previa"), style = MaterialTheme.typography.titleSmall)
+                        when {
+                            previewLoading -> Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                            preview?.bitmap != null -> Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    lfText(preview.message ?: "Vista previa de imagen."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Image(
+                                    bitmap = preview.bitmap.asImageBitmap(),
+                                    contentDescription = entry.name,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                                )
+                            }
+                            preview?.audio == true -> Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    lfText(preview.message ?: "Recurso de audio compatible."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val isCurrentAudio = audioPlaybackEntryIndex == entry.index
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        enabled = !entry.unsafePath &&
+                                            entry.size in 1L..ArchivePreviewLoader.MAX_AUDIO_PREVIEW_BYTES &&
+                                            !(isCurrentAudio && audioPlaybackState == "loading"),
+                                        onClick = { onToggleAudioPlayback(entry) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            lfText(
+                                                when {
+                                                    isCurrentAudio && audioPlaybackState == "loading" -> "Cargando audio…"
+                                                    isCurrentAudio && audioPlaybackState == "playing" -> "Pausar audio"
+                                                    isCurrentAudio && audioPlaybackState == "paused" -> "Reanudar audio"
+                                                    else -> "Reproducir audio"
+                                                }
+                                            )
+                                        )
+                                    }
+                                    if (isCurrentAudio && audioPlaybackState in setOf("playing", "paused", "loading")) {
+                                        TextButton(onClick = onStopAudioPlayback) {
+                                            Text(lfText("Detener audio"))
+                                        }
+                                    }
+                                }
+                                if (isCurrentAudio && audioPlaybackStatus != null) {
+                                    Text(
+                                        lfText(audioPlaybackStatus),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            preview?.text != null -> Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (preview.truncated) {
+                                    Text(
+                                        lfText("La vista previa muestra solamente los primeros 512 KB."),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                SelectionContainer {
+                                    Text(
+                                        text = preview.text,
+                                        modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            }
+                            else -> Text(
+                                lfText(preview?.message ?: "Selecciona una imagen o un archivo de texto compatible."),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            val isCurrentAudio = audioPlaybackEntryIndex == entry.index
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    enabled = !entry.unsafePath &&
-                                        entry.size in 1L..ArchivePreviewLoader.MAX_AUDIO_PREVIEW_BYTES &&
-                                        !(isCurrentAudio && audioPlaybackState == "loading"),
-                                    onClick = { onToggleAudioPlayback(entry) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        lfText(
-                                            when {
-                                                isCurrentAudio && audioPlaybackState == "loading" -> "Cargando audio…"
-                                                isCurrentAudio && audioPlaybackState == "playing" -> "Pausar audio"
-                                                isCurrentAudio && audioPlaybackState == "paused" -> "Reanudar audio"
-                                                else -> "Reproducir audio"
-                                            }
-                                        )
-                                    )
-                                }
-                                if (isCurrentAudio && audioPlaybackState in setOf("playing", "paused", "loading")) {
-                                    TextButton(onClick = onStopAudioPlayback) {
-                                        Text(lfText("Detener audio"))
-                                    }
-                                }
-                            }
-                            if (isCurrentAudio && audioPlaybackStatus != null) {
-                                Text(
-                                    lfText(audioPlaybackStatus),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
-                        preview?.text != null -> Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (preview.truncated) {
-                                Text(
-                                    lfText("La vista previa muestra solamente los primeros 512 KB."),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            SelectionContainer {
-                                Text(
-                                    text = preview.text,
-                                    modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                        }
-                        else -> Text(
-                            lfText(preview?.message ?: "Selecciona una imagen o un archivo de texto compatible."),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
         }
     }
-}
+
 
 
 @Composable

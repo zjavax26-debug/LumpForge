@@ -374,4 +374,41 @@
     <string name="archive_image_rotate_counterclockwise" formatted="false">Rotate ↺</string>
     <string name="archive_image_transform_bounds_error" formatted="false">The transformed selection does not fit within the image boundaries.</string>
     <string name="archive_image_transform_missing" formatted="false">There is no selected content to transform.</string>
+
+    <string name="archive_search" formatted="false">Search resources</string>
+    <string name="archive_clear" formatted="false">Clear</string>
+    <string name="archive_search_all" formatted="false">Search entire archive</string>
+    <string name="archive_search_folder" formatted="false">Search this folder</string>
+    <string name="archive_select_mode" formatted="false">Select</string>
+    <string name="archive_finish_selection" formatted="false">Finish selection</string>
+    <string name="archive_sort_name_desc" formatted="false">Name ↓</string>
+    <string name="archive_sort_size_desc" formatted="false">Size ↓</string>
+    <string name="archive_sort_original" formatted="false">Original order</string>
+    <string name="archive_sort_name_asc" formatted="false">Name ↑</string>
+    <string name="archive_sort_name_az" formatted="false">Name A–Z</string>
+    <string name="archive_sort_name_za" formatted="false">Name Z–A</string>
+    <string name="archive_sort_largest" formatted="false">Largest first</string>
+    <string name="archive_filter_all" formatted="false">All</string>
+    <string name="archive_filter_folders" formatted="false">Folders</string>
+    <string name="archive_filter_images" formatted="false">Images</string>
+    <string name="archive_filter_text" formatted="false">Text</string>
+    <string name="archive_filter_audio" formatted="false">Audio</string>
+    <string name="archive_filter_other" formatted="false">Other</string>
+    <string name="archive_filter_unsafe" formatted="false">Unsafe paths</string>
+    <string name="archive_selected_count" formatted="false">selected</string>
+    <string name="archive_select_visible" formatted="false">Select visible</string>
+    <string name="archive_export_zip" formatted="false">Export ZIP</string>
+    <string name="archive_whole_archive" formatted="false">Entire archive</string>
+    <string name="archive_no_search_results" formatted="false">No results for this search.</string>
+    <string name="archive_no_filter_results" formatted="false">No resources match this filter.</string>
+    <string name="archive_collapse_preview" formatted="false">Collapse</string>
+    <string name="archive_expand_preview" formatted="false">Expand</string>
+    <string name="archive_batch_exported" formatted="false">Batch export completed.</string>
+    <string name="archive_batch_select_first" formatted="false">Select at least one resource to export.</string>
+    <string name="archive_batch_limit_count" formatted="false">You can export a maximum of 500 resources at once.</string>
+    <string name="archive_batch_unsafe" formatted="false">Folders and unsafe paths cannot be exported.</string>
+    <string name="archive_batch_limit_entry" formatted="false">Each resource must be no larger than 64 MB.</string>
+    <string name="archive_batch_limit_total" formatted="false">The selection exceeds the 256 MB combined limit.</string>
+    <string name="archive_batch_error" formatted="false">Could not export the selected resources.</string>
+    <string name="archive_batch_prepare_error" formatted="false">Could not prepare the batch export.</string>
 </resources>

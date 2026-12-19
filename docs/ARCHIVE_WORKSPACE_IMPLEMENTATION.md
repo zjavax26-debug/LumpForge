@@ -40,6 +40,14 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 - WAD map editing and MIDI/audio features remain available.
 - WAD retains its existing Doom-specific preview, sound, MIDI, texture and map tools. PK3/ZIP supports safe entry-level export/replacement, text preview/editing, PNG editing, and playback preview for common audio files through Android's native media codecs. Dedicated audio editing and additional script-specific tools remain future work.
 
+## Stage 5 — interface and navigation (in progress)
+
+- PK3/ZIP browsing supports search within the current virtual folder or across the entire archive, plus filters for folders, images, text, audio, other files and unsafe paths.
+- Results can be sorted by name, descending size or original archive order.
+- Multi-selection exports up to 500 safe resources into a single ZIP while retaining internal folders. Case-insensitive duplicate names are renamed instead of overwritten. Export is limited to 64 MB per entry and 256 MB total.
+- Long resource lists have a narrow draggable fast-scroll rail. The selected-resource preview panel can be collapsed to provide more room for browsing.
+- The active archive tab is automatically brought into view when switching between tabs; Home remains fixed outside the tab scroller.
+
 ## Safety invariants
 
 - A file path inside a ZIP is archive metadata, never a destination path. ZIP entries are not extracted into arbitrary filesystem paths.
