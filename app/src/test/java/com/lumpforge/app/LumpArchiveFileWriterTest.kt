@@ -268,12 +268,154 @@ class LumpArchiveFileWriterTest {
         )
         val entries = readWadEntries(output)
         assertEquals(
-            listOf("MAP01", "THINGS", "LINEDEFS", "MAP02", "THINGS", "LINEDEFS", "DUPLUMP"),
+            listOf(
+                "MAP01", "THINGS", "LINEDEFS", "MAP02",
+                "THINGS", "LINEDEFS", "DUPLUMP", "DUPLUMP"
+            ),
             entries.map { it.first }
         )
         assertArrayEquals("edited map one things".toByteArray(), entries[1].second)
         assertArrayEquals("map two things".toByteArray(), entries[4].second)
         assertArrayEquals("first global copy".toByteArray(), entries[6].second)
+        assertArrayEquals("second global copy".toByteArray(), entries[7].second)
+    }
+
+    @Test
+    fun removeSelectedWadDuplicateGroupDoesNotRemoveOtherDuplicateGroups() {
+        val source = File(testDirectory, "duplicates.wad")
+        val output = File(testDirectory, "duplicates-edited.wad")
+        source.writeBytes(
+            createWad(
+                listOf(
+                    "MAP01" to ByteArray(0),
+                    "DUPLUMP" to "first selected group".toByteArray(),
+                    "DUPLUMP" to "second selected group".toByteArray(),
+                    "OTHER" to "first unrelated group".toByteArray(),
+                    "OTHER" to "second unrelated group".toByteArray()
+                )
+            )
+        )
+
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            targetEntryIndex = 2,
+            replacementBytes = "edited selected duplicate".toByteArray(),
+            preserveDuplicates = false
+        )
+
+        val entries = readWadEntries(output)
+        assertEquals(
+            listOf("MAP01", "DUPLUMP", "OTHER", "OTHER"),
+            entries.map { it.first }
+        )
+        assertArrayEquals("edited selected duplicate".toByteArray(), entries[1].second)
+        assertArrayEquals("first unrelated group".toByteArray(), entries[2].second)
+        assertArrayEquals("second unrelated group".toByteArray(), entries[3].second)
+    }
+
+    @Test
+    fun batchRewriteWadAppliesMultipleLumpEditsInOnePass() {
+        val source = File(testDirectory, "batch-source.wad")
+        val output = File(testDirectory, "batch-output.wad")
+        val original = listOf(
+            "PLAYPAL" to byteArrayOf(1, 2, 3),
+            "DECORATE" to "Actor Old {}".toByteArray(),
+            "MAPINFO" to "map MAP01 {}".toByteArray(),
+            "SNDINFO" to "foo DSPISTOL".toByteArray()
+        )
+        source.writeBytes(createWad(original))
+        val decorate = "Actor New {}".toByteArray()
+        val mapInfo = "map MAP02 {}".toByteArray()
+
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            replacements = listOf(
+                LumpArchiveReplacement(1, "DECORATE", decorate),
+                LumpArchiveReplacement(2, "MAPINFO", mapInfo)
+            )
+        )
+
+        val entries = readWadEntries(output)
+        assertEquals(listOf("PLAYPAL", "DECORATE", "MAPINFO", "SNDINFO"), entries.map { it.first })
+        assertArrayEquals(original[0].second, entries[0].second)
+        assertArrayEquals(decorate, entries[1].second)
+        assertArrayEquals(mapInfo, entries[2].second)
+        assertArrayEquals(original[3].second, entries[3].second)
+    }
+
+    @Test
+    fun partialWadPatchChangesOnlySelectedSectorRecord() {
+        val source = File(testDirectory, "sector-source.wad")
+        val output = File(testDirectory, "sector-output.wad")
+        val originalSectors = ByteArray(WadSectorCodec.RECORD_SIZE * 3) { it.toByte() }
+        source.writeBytes(
+            createWad(
+                listOf(
+                    "MAP01" to ByteArray(0),
+                    "SECTORS" to originalSectors,
+                    "THINGS" to byteArrayOf(7, 8, 9)
+                )
+            )
+        )
+        val replacement = ByteArray(WadSectorCodec.RECORD_SIZE) { 0x5A.toByte() }
+        val targetOffset = WadSectorCodec.RECORD_SIZE.toLong()
+
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            replacements = listOf(
+                LumpArchiveReplacement(
+                    entryIndex = 1,
+                    entryName = "SECTORS",
+                    replacementBytes = replacement,
+                    patchOffsetWithinEntry = targetOffset
+                )
+            )
+        )
+
+        val entries = readWadEntries(output)
+        val expected = originalSectors.copyOf().apply {
+            System.arraycopy(replacement, 0, this, targetOffset.toInt(), replacement.size)
+        }
+        assertArrayEquals(expected, entries[1].second)
+        assertArrayEquals(byteArrayOf(7, 8, 9), entries[2].second)
+    }
+
+    @Test
+    fun batchRewriteZipEditsSeveralEntriesAndKeepsTheirOrder() {
+        val source = File(testDirectory, "batch-source.pk3")
+        val output = File(testDirectory, "batch-output.pk3")
+        val originals = listOf(
+            "MAPINFO" to "map MAP01 {}".toByteArray(),
+            "sprites/TROOA1.png" to byteArrayOf(1, 2, 3),
+            "SNDINFO" to "foo DSPISTOL".toByteArray()
+        )
+        ZipOutputStream(source.outputStream()).use { zip ->
+            originals.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        val mapInfo = "map MAP02 {}".toByteArray()
+        val sprite = byteArrayOf(9, 8, 7, 6)
+
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            replacements = listOf(
+                LumpArchiveReplacement(0, "MAPINFO", mapInfo),
+                LumpArchiveReplacement(1, "sprites/TROOA1.png", sprite)
+            )
+        )
+
+        val entries = readEntries(output)
+        assertEquals(listOf("MAPINFO", "sprites/TROOA1.png", "SNDINFO"), entries.map { it.first })
+        assertArrayEquals(mapInfo, entries[0].second)
+        assertArrayEquals(sprite, entries[1].second)
+        assertArrayEquals(originals[2].second, entries[2].second)
     }
 
     private fun createWad(entries: List<Pair<String, ByteArray>>): ByteArray {
