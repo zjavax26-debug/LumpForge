@@ -183,6 +183,67 @@ class LumpArchiveFileWriterTest {
     }
 
     @Test
+    fun batchEditKeepsEveryExplicitlyEditedDuplicateOccurrence() {
+        val source = File(testDirectory, "duplicate-source.zip")
+        val output = File(testDirectory, "duplicate-output.zip")
+        source.writeBytes(createZipWithDuplicateNames())
+        val firstReplacement = "edited first occurrence".toByteArray()
+        val secondReplacement = "edited second occurrence".toByteArray()
+
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            replacements = listOf(
+                LumpArchiveReplacement(
+                    entryIndex = 0,
+                    entryName = "AR4CJ0.png",
+                    replacementBytes = firstReplacement,
+                    removeDuplicateSiblings = true
+                ),
+                LumpArchiveReplacement(
+                    entryIndex = 1,
+                    entryName = "AR4CJ0.png",
+                    replacementBytes = secondReplacement
+                )
+            )
+        )
+
+        val entries = readEntries(output)
+        assertEquals(listOf("AR4CJ0.png", "AR4CJ0.png"), entries.map { it.first })
+        assertArrayEquals(firstReplacement, entries[0].second)
+        assertArrayEquals(secondReplacement, entries[1].second)
+    }
+
+    @Test
+    fun batchOverwriteCreatesOnlyOneBackupForAllEdits() {
+        val source = File(testDirectory, "batch-original.wad")
+        val originals = listOf(
+            "PLAYPAL" to byteArrayOf(1, 2, 3),
+            "COLORMAP" to byteArrayOf(4, 5, 6),
+            "MAPINFO" to "map MAP01 {}".toByteArray()
+        )
+        source.writeBytes(createWad(originals))
+        val firstReplacement = byteArrayOf(7, 7, 7)
+        val secondReplacement = "map MAP02 {}".toByteArray()
+
+        val backup = LumpArchiveFileWriter.overwriteSafely(
+            source = source,
+            replacements = listOf(
+                LumpArchiveReplacement(0, "PLAYPAL", firstReplacement),
+                LumpArchiveReplacement(2, "MAPINFO", secondReplacement)
+            ),
+            createBackup = true
+        )
+
+        assertTrue(backup?.isFile == true)
+        assertArrayEquals(originals[0].second, readWadEntries(requireNotNull(backup))[0].second)
+        assertEquals("map MAP01 {}", String(readWadEntries(requireNotNull(backup))[2].second))
+        val rewritten = readWadEntries(source)
+        assertArrayEquals(firstReplacement, rewritten[0].second)
+        assertEquals("map MAP02 {}", String(rewritten[2].second))
+    }
+
+    @Test
     fun editingZipTextResourcePreservesOtherEntriesAndTheirOrder() {
         val source = File(testDirectory, "scripts.pk3")
         val output = File(testDirectory, "edited.pk3")
