@@ -2,7 +2,6 @@ package com.lumpforge.app
 
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.RandomAccessFile
 import java.util.Locale
 import java.nio.charset.Charset
@@ -254,7 +253,7 @@ internal object LumpArchiveReader {
             require(localFlags and 0x0001 == 0) {
                 "Encrypted ZIP entries are not supported."
             }
-            require(localFlags and 0x0800 == entry.zipGeneralPurposeFlags and 0x0800) {
+            require((localFlags and 0x0800) == (entry.zipGeneralPurposeFlags and 0x0800)) {
                 "ZIP local and central filename encodings do not match."
             }
             val variableLength = nameLength.toLong() + extraLength.toLong()
