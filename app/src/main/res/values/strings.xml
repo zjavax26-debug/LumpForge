@@ -411,4 +411,19 @@
     <string name="archive_batch_limit_total" formatted="false">The selection exceeds the 256 MB combined limit.</string>
     <string name="archive_batch_error" formatted="false">Could not export the selected resources.</string>
     <string name="archive_batch_prepare_error" formatted="false">Could not prepare the batch export.</string>
+    <string name="archive_edit_modified" formatted="false">Modified</string>
+    <string name="archive_pending_count_prefix" formatted="false">Pending changes: </string>
+    <string name="archive_view_pending" formatted="false">View pending changes</string>
+    <string name="archive_discard_all" formatted="false">Discard all changes</string>
+    <string name="archive_pending_title" formatted="false">Pending changes</string>
+    <string name="archive_discard_all_short" formatted="false">Discard all</string>
+    <string name="archive_discard" formatted="false">Discard</string>
+    <string name="archive_resource_number" formatted="false">Resource #</string>
+    <string name="archive_active_no_pending" formatted="false">The active tab has no pending changes.</string>
+    <string name="archive_close_pending_warning" formatted="false">This tab has pending changes. Save or discard them from the side drawer before closing it.</string>
+    <string name="archive_save_applies_prefix" formatted="false">Will apply </string>
+    <string name="archive_save_applies_suffix" formatted="false"> changes in a single archive rebuild.</string>
+    <string name="archive_single_backup_note" formatted="false">Overwriting the original creates one .bk backup before replacing it.</string>
+    <string name="archive_copy_opened" formatted="false">Edited copy saved and opened in a new tab.</string>
+    <string name="archive_discarded_all" formatted="false">All pending changes were discarded.</string>
 </resources>
