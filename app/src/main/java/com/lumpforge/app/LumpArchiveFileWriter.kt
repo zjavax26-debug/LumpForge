@@ -24,8 +24,7 @@ internal data class LumpArchiveReplacement(
     val entryIndex: Int,
     val entryName: String,
     val replacementBytes: ByteArray,
-    val removeDuplicateSiblings: Boolean = false,
-    val patchOffsetWithinEntry: Long? = null
+    val removeDuplicateSiblings: Boolean = false
 )
 
 internal object LumpArchiveFileWriter {
@@ -362,32 +361,13 @@ internal object LumpArchiveFileWriter {
                     if (!keep[entry.index]) return@forEach
                     val newOffset = destination.filePointer
                     val replacement = replacementsByIndex[entry.index]
-                    if (replacement?.patchOffsetWithinEntry != null) {
-                        val patchOffset = replacement.patchOffsetWithinEntry
-                        require(patchOffset >= 0L &&
-                            patchOffset <= entry.size &&
-                            replacement.replacementBytes.size.toLong() <= entry.size - patchOffset) {
-                            "The partial WAD lump patch falls outside the selected resource."
-                        }
-                        if (entry.size > 0L) {
-                            input.seek(entry.offset)
-                            copyRange(input, destination, entry.size)
-                        }
-                        val endOfCopiedLump = destination.filePointer
-                        destination.seek(newOffset + patchOffset)
-                        destination.write(replacement.replacementBytes)
-                        destination.seek(endOfCopiedLump)
-                    } else if (replacement != null) {
+                    if (replacement != null) {
                         destination.write(replacement.replacementBytes)
                     } else if (entry.size > 0L) {
                         input.seek(entry.offset)
                         copyRange(input, destination, entry.size)
                     }
-                    val newSize = if (replacement?.patchOffsetWithinEntry != null) {
-                        entry.size
-                    } else {
-                        replacement?.replacementBytes?.size?.toLong() ?: entry.size
-                    }
+                    val newSize = replacement?.replacementBytes?.size?.toLong() ?: entry.size
                     require(newOffset <= 0xFFFF_FFFFL && newSize <= 0xFFFF_FFFFL) {
                         "The rebuilt WAD exceeds the format's 32-bit offset/size range."
                     }
@@ -452,9 +432,6 @@ internal object LumpArchiveFileWriter {
             "The source is not a PK3/ZIP archive."
         }
         val entries = sourceIndex.entries
-        require(replacements.none { it.patchOffsetWithinEntry != null }) {
-            "Partial byte-range replacements are supported only for WAD resources."
-        }
         val replacementsByIndex = replacements.associateBy { it.entryIndex }
         require(replacementsByIndex.keys.all { it in entries.indices }) {
             "A selected PK3/ZIP entry no longer exists."
