@@ -346,7 +346,7 @@ class LumpArchiveFileWriterTest {
     }
 
     @Test
-    fun partialWadPatchChangesOnlySelectedSectorRecord() {
+    fun batchWadSectorLumpReplacementPreservesOtherSectorsAndResources() {
         val source = File(testDirectory, "sector-source.wad")
         val output = File(testDirectory, "sector-output.wad")
         val originalSectors = ByteArray(WadSectorCodec.RECORD_SIZE * 3) { it.toByte() }
@@ -359,8 +359,17 @@ class LumpArchiveFileWriterTest {
                 )
             )
         )
-        val replacement = ByteArray(WadSectorCodec.RECORD_SIZE) { 0x5A.toByte() }
-        val targetOffset = WadSectorCodec.RECORD_SIZE.toLong()
+        val replacementSectors = originalSectors.copyOf()
+        val firstSector = ByteArray(WadSectorCodec.RECORD_SIZE) { 0x11.toByte() }
+        val secondSector = ByteArray(WadSectorCodec.RECORD_SIZE) { 0x5A.toByte() }
+        System.arraycopy(firstSector, 0, replacementSectors, 0, firstSector.size)
+        System.arraycopy(
+            secondSector,
+            0,
+            replacementSectors,
+            WadSectorCodec.RECORD_SIZE,
+            secondSector.size
+        )
 
         LumpArchiveFileWriter.rewriteToFile(
             source = source,
@@ -369,17 +378,13 @@ class LumpArchiveFileWriterTest {
                 LumpArchiveReplacement(
                     entryIndex = 1,
                     entryName = "SECTORS",
-                    replacementBytes = replacement,
-                    patchOffsetWithinEntry = targetOffset
+                    replacementBytes = replacementSectors
                 )
             )
         )
 
         val entries = readWadEntries(output)
-        val expected = originalSectors.copyOf().apply {
-            System.arraycopy(replacement, 0, this, targetOffset.toInt(), replacement.size)
-        }
-        assertArrayEquals(expected, entries[1].second)
+        assertArrayEquals(replacementSectors, entries[1].second)
         assertArrayEquals(byteArrayOf(7, 8, 9), entries[2].second)
     }
 
