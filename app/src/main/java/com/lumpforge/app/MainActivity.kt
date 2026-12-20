@@ -2774,6 +2774,12 @@ private fun LumpForgeApp(
 
                 openedZip != null && zipArchive != null -> ZipArchiveBrowser(
                     modifier = Modifier.weight(1f),
+                    pendingEntryIndices = pendingArchiveEditsByTab[activeWorkspaceTabId]
+                        ?.takeIf { !it.isWad }
+                        ?.pendingChanges
+                        ?.map { it.entryIndex }
+                        ?.toSet()
+                        ?: emptySet(),
                     archive = zipArchive!!,
                     selectedEntry = selectedArchiveEntry,
                     currentPrefix = zipFolderPrefix,
@@ -2864,6 +2870,12 @@ private fun LumpForgeApp(
 
                 openedWad != null && wadArchive != null -> {
                     WadContents(
+                        pendingEntryIndices = pendingArchiveEditsByTab[activeWorkspaceTabId]
+                            ?.takeIf { it.isWad }
+                            ?.pendingChanges
+                            ?.map { it.entryIndex }
+                            ?.toSet()
+                            ?: emptySet(),
                         lumps = wadArchive!!.lumps,
                         selectedLump = selectedLump,
                         textPreview = wadTextPreview,
@@ -3641,7 +3653,8 @@ private fun WadContents(
     onToggleSoundPlayback: (WadLump) -> Unit,
     onExportMusic: () -> Unit,
     isSavingMap: Boolean,
-    onSaveSector: (Int, WadMapSector) -> Unit
+    onSaveSector: (Int, WadMapSector) -> Unit,
+    pendingEntryIndices: Set<Int> = emptySet()
 ) {
     var showTexturePicker by remember { mutableStateOf(false) }
     val lumpListState = remember(lumps) { LazyListState() }
@@ -3689,6 +3702,13 @@ private fun WadContents(
                                 lfText("${category} · #${lump.index + 1}"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (lump.index in pendingEntryIndices) {
+                            Text(
+                                lfText("Modificado"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                         Text(lfText(formatSize(lump.size)))
