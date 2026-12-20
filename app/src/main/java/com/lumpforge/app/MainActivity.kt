@@ -1858,7 +1858,7 @@ private fun LumpForgeApp(
                 require(
                     mapMarker.name.equals(mapData.mapName, ignoreCase = true) &&
                         WadMapReader.isMapMarker(mapMarker.name)
-                ) { "El mapa seleccionado cambió. Vuelve a seleccionarlo antes de guardar." }
+                ) { "El mapa seleccionado cambió. Vuelve a seleccionarlo antes de editar." }
 
                 val markerPosition = archive.lumps.indexOfFirst { it.index == mapMarker.index }
                 require(markerPosition >= 0) {
@@ -1878,86 +1878,41 @@ private fun LumpForgeApp(
                     "El sector seleccionado no existe en el recurso SECTORS."
                 }
 
-                val patchOffset = sectorsLump.offset +
-                    sectorIndex.toLong() * WadSectorCodec.RECORD_SIZE
+                val entry = wadArchiveIndex?.entries?.getOrNull(sectorsLump.index)
+                    ?: throw IllegalStateException("No se encontró SECTORS en el índice del WAD.")
+                val source = wadBackingFile
+                    ?: throw IllegalStateException("El WAD original ya no está disponible.")
                 val replacement = WadSectorCodec.encode(editedSector)
-                val destinationFolder = sourceWad.document.parentFile ?: currentFolder
-                    ?: throw IllegalStateException("No se encontró la carpeta para guardar la copia.")
-                val baseName = sourceWad.name.substringBeforeLast('.', sourceWad.name)
-                val outputName = baseName + "_editado.wad"
 
-                val savedDocument = withContext(Dispatchers.IO) {
-                    val output = WadPatchWriter.copyWithPatch(
-                        context = context,
-                        sourceUri = sourceWad.document.uri,
-                        sourceSize = sourceWad.size,
-                        destinationFolder = destinationFolder,
-                        requestedName = outputName,
-                        patchOffset = patchOffset,
-                        replacement = replacement
-                    )
-                    try {
-                        val outputSize = output.length().takeIf { it > 0L } ?: sourceWad.size
-                        val outputInput = context.contentResolver.openInputStream(output.uri)
-                            ?: throw IllegalStateException("No se pudo verificar la copia guardada.")
-                        val verifiedArchive = outputInput.use { WadReader.read(it, outputSize) }
-                        val verifiedMarkerPosition = verifiedArchive.lumps.indexOfFirst {
-                            it.name.equals(mapData.mapName, ignoreCase = true) &&
-                                WadMapReader.isMapMarker(it.name)
-                        }
-                        require(verifiedMarkerPosition >= 0) {
-                            "La copia no conserva el marcador " + mapData.mapName + "."
-                        }
-                        val verifiedMapLumps = verifiedArchive.lumps
-                            .drop(verifiedMarkerPosition + 1)
-                            .takeWhile { !WadMapReader.isMapMarker(it.name) }
-                        val verifiedEntry = BrowserEntry(
-                            document = output,
-                            name = output.name ?: outputName,
-                            isDirectory = false,
-                            size = outputSize,
-                            mimeType = output.type
-                        )
-                        val verifiedMap = WadMapReader.parse(
-                            mapData.mapName,
-                            verifiedMapLumps
-                        ) { lump ->
-                            readWadBytes(
-                                context,
-                                verifiedEntry,
-                                lump.offset,
-                                lump.size.toInt()
-                            )
-                        }
-                        require(verifiedMap.sectors.getOrNull(sectorIndex) == editedSector) {
-                            "La verificación no encontró los valores nuevos en el sector guardado."
-                        }
-                        output
-                    } catch (error: Exception) {
-                        output.delete()
-                        throw error
-                    }
+                pendingZipReplaceEntry = entry
+                pendingZipReplaceSource = source
+                pendingZipOriginalFile = sourceWad.directFile
+                pendingZipOriginalDocument = sourceWad.document
+                pendingZipReplacementBytes = replacement
+                pendingZipReplacementOffset = sectorIndex.toLong() * WadSectorCodec.RECORD_SIZE
+
+                val hasDuplicates = wadArchiveIndex?.duplicates?.any {
+                    entry.index in it.entryIndices
+                } == true
+                if (hasDuplicates) {
+                    showZipDuplicateDialog = true
+                } else {
+                    commitPendingArchiveChange(removeDuplicateSiblings = false)
                 }
 
-                val savedSize = savedDocument.length().takeIf { it > 0L } ?: sourceWad.size
-                val savedEntry = BrowserEntry(
-                    document = savedDocument,
-                    name = savedDocument.name ?: outputName,
-                    isDirectory = false,
-                    size = savedSize,
-                    mimeType = savedDocument.type
-                )
-                entries = (entries.filterNot { it.document.uri == savedDocument.uri } + savedEntry)
-                    .sortedWith(
-                        compareByDescending<BrowserEntry> { it.isDirectory }
-                            .thenBy { it.name.lowercase(Locale.ROOT) }
-                    )
-                pendingMapToSelect = mapData.mapName
-                openedWad = savedEntry
-                previewMessage = "Sector #" + sectorIndex + " guardado y verificado en " +
-                    savedEntry.name + ". El WAD original permanece intacto."
+                mapPreviewData = mapPreviewData?.let { current ->
+                    if (sectorIndex in current.sectors.indices) {
+                        current.copy(
+                            sectors = current.sectors.toMutableList().apply {
+                                this[sectorIndex] = editedSector
+                            }
+                        )
+                    } else current
+                }
+                previewMessage = "Sector #" + sectorIndex +
+                    " modificado. El cambio quedó pendiente de guardar."
             } catch (error: Exception) {
-                previewMessage = error.localizedMessage ?: "No se pudo guardar la copia editada."
+                previewMessage = error.localizedMessage ?: "No se pudo registrar la edición del sector."
             } finally {
                 isSavingMap = false
             }
