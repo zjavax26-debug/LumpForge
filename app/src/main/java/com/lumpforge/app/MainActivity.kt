@@ -2524,6 +2524,7 @@ private fun LumpForgeApp(
         }
     }
 
+    val activePendingArchiveSession = pendingArchiveEditsByTab[activeWorkspaceTabId]
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -2531,7 +2532,73 @@ private fun LumpForgeApp(
                 modifier = Modifier.width(280.dp),
                 drawerContainerColor = MaterialTheme.colorScheme.surface
             ) {
-                Spacer(Modifier.height(18.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("LumpForge", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        lfText(
+                            activePendingArchiveSession?.fileName
+                                ?: openedWad?.name
+                                ?: openedZip?.name
+                                ?: "Inicio"
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    HorizontalDivider()
+                    if (activePendingArchiveSession != null) {
+                        Text(
+                            lfText("Cambios pendientes: ") +
+                                activePendingArchiveSession.pendingChanges.size,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = activePendingArchiveSession.pendingChanges.isNotEmpty() &&
+                                !isSavingArchiveChanges,
+                            onClick = {
+                                coroutineScope.launch { drawerState.close() }
+                                showZipSaveDialog = true
+                            }
+                        ) {
+                            Text(
+                                if (isSavingArchiveChanges) lfText("Guardando…")
+                                else lfText("Guardar cambios")
+                            )
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                coroutineScope.launch { drawerState.close() }
+                                showPendingEditsDialog = true
+                            }
+                        ) {
+                            Text(lfText("Ver cambios pendientes"))
+                        }
+                        TextButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isSavingArchiveChanges,
+                            onClick = {
+                                coroutineScope.launch { drawerState.close() }
+                                showDiscardPendingDialog = true
+                            }
+                        ) {
+                            Text(lfText("Descartar todos los cambios"))
+                        }
+                    } else {
+                        Text(
+                            lfText("La pestaña activa no tiene cambios pendientes."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     ) {
@@ -3102,32 +3169,26 @@ private fun LumpForgeApp(
         AlertDialog(
             onDismissRequest = {
                 showZipDuplicateDialog = false
-                pendingZipReplaceEntry = null
-                pendingZipReplaceSource = null
-                pendingZipOriginalFile = null
-            pendingZipOriginalDocument = null
-                pendingZipReplacementBytes = null
+                clearPendingReplacementSelection()
             },
             title = { Text(lfText("Entradas duplicadas")) },
             text = {
                 Text(
-                    lfText("Esta entrada tiene duplicados. Puedes conservar todas las ocurrencias o eliminar las demás con la misma ruta. La ocurrencia seleccionada será la que se edite.")
+                    lfText("Esta entrada tiene duplicados. Puedes conservar todas las ocurrencias o eliminar las demás de la misma ruta. Las otras entradas que también hayas editado en esta sesión se conservarán.")
                 )
             },
             dismissButton = {
                 TextButton(onClick = {
-                    preserveZipDuplicates = false
                     showZipDuplicateDialog = false
-                    showZipSaveDialog = true
+                    commitPendingArchiveChange(removeDuplicateSiblings = true)
                 }) {
                     Text(lfText("Eliminar duplicados"))
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    preserveZipDuplicates = true
                     showZipDuplicateDialog = false
-                    showZipSaveDialog = true
+                    commitPendingArchiveChange(removeDuplicateSiblings = false)
                 }) {
                     Text(lfText("Mantener duplicados"))
                 }
@@ -3136,51 +3197,54 @@ private fun LumpForgeApp(
     }
 
     if (showZipSaveDialog) {
-        val canOverwrite =
-            pendingZipOriginalFile?.let { it.isFile && it.canWrite() } == true ||
-                pendingZipOriginalDocument?.let {
-                    it.isFile && it.canWrite() && it.parentFile?.canWrite() == true
-                } == true
+        val session = pendingArchiveEditsByTab[activeWorkspaceTabId]
+        val canOverwrite = session?.let { current ->
+            current.originalFile?.let { it.isFile && it.canWrite() } == true ||
+                (current.originalFile == null &&
+                    current.originalDocument.isFile &&
+                    current.originalDocument.canWrite() &&
+                    current.originalDocument.parentFile?.canWrite() == true)
+        } == true
         AlertDialog(
-            onDismissRequest = {
-                showZipSaveDialog = false
-                pendingZipReplaceEntry = null
-                pendingZipReplaceSource = null
-                pendingZipOriginalFile = null
-            pendingZipOriginalDocument = null
-                pendingZipReplacementBytes = null
-            },
-            title = { Text(lfText("Guardar archivo")) },
+            onDismissRequest = { showZipSaveDialog = false },
+            title = { Text(lfText("Guardar cambios")) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        lfText(if (preserveZipDuplicates) "Se conservarán las entradas duplicadas." else "Se eliminarán las otras entradas duplicadas de la misma ruta.")
-                    )
-                    Text(
-                        lfText("Sobrescribir el original crea primero una copia de respaldo .bk que no se reemplaza si ya existe.")
-                    )
+                if (session == null) {
+                    Text(lfText("La pestaña activa no tiene cambios pendientes."))
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(session.fileName, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            lfText("Se aplicarán ") + session.pendingChanges.size +
+                                lfText(" modificaciones en una sola reconstrucción del archivo.")
+                        )
+                        Text(
+                            lfText("Sobrescribir el original crea un único respaldo .bk antes de reemplazarlo.")
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    showZipSaveDialog = false
-                    pendingZipReplaceEntry = null
-                    pendingZipReplaceSource = null
-                    pendingZipOriginalFile = null
-            pendingZipOriginalDocument = null
-                    pendingZipReplacementBytes = null
-                }) { Text(lfText("Cancelar")) }
+                TextButton(onClick = { showZipSaveDialog = false }) {
+                    Text(lfText("Cancelar"))
+                }
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { startZipSaveCopy() }) {
+                    TextButton(
+                        enabled = session?.pendingChanges?.isNotEmpty() == true && !isSavingArchiveChanges,
+                        onClick = { startZipSaveCopy() }
+                    ) {
                         Text(lfText("Guardar copia"))
                     }
                     if (canOverwrite) {
-                        TextButton(onClick = {
-                            showZipSaveDialog = false
-                            showZipOverwriteDialog = true
-                        }) {
+                        TextButton(
+                            enabled = !isSavingArchiveChanges,
+                            onClick = {
+                                showZipSaveDialog = false
+                                showZipOverwriteDialog = true
+                            }
+                        ) {
                             Text(lfText("Sobrescribir original"))
                         }
                     }
@@ -3195,7 +3259,7 @@ private fun LumpForgeApp(
             title = { Text(lfText("Confirmar sobrescritura")) },
             text = {
                 Text(
-                    lfText("Se reconstruirá el archivo original y se guardará primero un respaldo .bk con un nombre libre. Esta acción no se puede deshacer desde LumpForge.")
+                    lfText("Se aplicarán todos los cambios pendientes de esta pestaña en una sola reconstrucción. Se creará primero un respaldo .bk con un nombre libre. Esta acción no se puede deshacer desde LumpForge.")
                 )
             },
             dismissButton = {
@@ -3206,6 +3270,94 @@ private fun LumpForgeApp(
             confirmButton = {
                 TextButton(onClick = { startZipOverwrite() }) {
                     Text(lfText("Sobrescribir original"))
+                }
+            }
+        )
+    }
+
+    if (showPendingEditsDialog) {
+        val session = pendingArchiveEditsByTab[activeWorkspaceTabId]
+        if (session != null) {
+            AlertDialog(
+                onDismissRequest = { showPendingEditsDialog = false },
+                title = { Text(lfText("Cambios pendientes")) },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.62f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(session.fileName, fontWeight = FontWeight.SemiBold)
+                        session.pendingChanges.forEach { change ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        change.entryName,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        lfText("Recurso #") + (change.entryIndex + 1) +
+                                            if (change.removeDuplicateSiblings) {
+                                                " · " + lfText("Eliminar duplicados")
+                                            } else {
+                                                " · " + lfText("Conservar duplicados")
+                                            },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(
+                                    enabled = !isSavingArchiveChanges,
+                                    onClick = { discardPendingArchiveEntry(change.entryIndex) }
+                                ) {
+                                    Text(lfText("Descartar"))
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isSavingArchiveChanges,
+                        onClick = { showDiscardPendingDialog = true }
+                    ) {
+                        Text(lfText("Descartar todos"))
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showPendingEditsDialog = false }) {
+                        Text(lfText("Cerrar"))
+                    }
+                }
+            )
+        } else {
+            showPendingEditsDialog = false
+        }
+    }
+
+    if (showDiscardPendingDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardPendingDialog = false },
+            title = { Text(lfText("Descartar cambios pendientes")) },
+            text = {
+                Text(lfText("Se eliminarán todos los cambios todavía no guardados de esta pestaña. El archivo original permanecerá intacto."))
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardPendingDialog = false }) {
+                    Text(lfText("Cancelar"))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { discardAllActiveArchiveEdits() }) {
+                    Text(lfText("Descartar todos"))
                 }
             }
         )
