@@ -688,16 +688,31 @@ internal object LumpArchiveReader {
             require(input.filePointer <= directoryEnd) {
                 "The ZIP central directory is longer than its declared size."
             }
-            val duplicateKeys = duplicateGroups.filterValues { it.size > 1 }.keys.toHashSet()
-            val indexedEntries = entries.map { entry ->
-                entry.copy(zipDuplicate = normalizeZipPath(entry.name) in duplicateKeys)
+            // Keep the same physical entry order exposed by ZipInputStream and used by
+            // the archive writer, even when a ZIP central directory lists entries differently.
+            val physicalEntries = entries.sortedBy { it.zipLocalHeaderOffset }
+            val physicalDuplicateGroups = LinkedHashMap<String, MutableList<Int>>()
+            physicalEntries.forEachIndexed { index, entry ->
+                physicalDuplicateGroups
+                    .getOrPut(normalizeZipPath(entry.name)) { ArrayList() }
+                    .add(index)
+            }
+            val duplicateKeys = physicalDuplicateGroups
+                .filterValues { it.size > 1 }
+                .keys
+                .toHashSet()
+            val indexedEntries = physicalEntries.mapIndexed { index, entry ->
+                entry.copy(
+                    index = index,
+                    zipDuplicate = normalizeZipPath(entry.name) in duplicateKeys
+                )
             }
             return LumpArchiveIndex(
                 format = "ZIP",
                 archiveType = "PK3/ZIP",
                 fileSize = file.length(),
                 entries = indexedEntries,
-                duplicates = duplicateGroups.entries
+                duplicates = physicalDuplicateGroups.entries
                     .filter { it.value.size > 1 }
                     .map { group ->
                         LumpArchiveDuplicate(
