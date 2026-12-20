@@ -249,6 +249,23 @@ internal data class BrowserEntry(
     val directFile: File? = null
 )
 
+private data class PendingArchiveEdit(
+    val entryIndex: Int,
+    val entryName: String,
+    val replacementBytes: ByteArray,
+    val removeDuplicateSiblings: Boolean
+)
+
+private data class ArchiveEditSession(
+    val tabId: String,
+    val fileName: String,
+    val isWad: Boolean,
+    val sourceFile: File,
+    val originalFile: File?,
+    val originalDocument: DocumentFile,
+    val pendingChanges: List<PendingArchiveEdit>
+)
+
 private data class WadLumpSource(val file: BrowserEntry, val lump: WadLump)
 
 private data class LoadedBaseWad(
@@ -330,6 +347,13 @@ private fun LumpForgeApp(
     var pendingZipOriginalDocument by remember { mutableStateOf<DocumentFile?>(null) }
     var pendingZipReplacementBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingZipSaveCopyFile by remember { mutableStateOf<File?>(null) }
+    var pendingZipSaveCopyName by remember { mutableStateOf<String?>(null) }
+    var pendingArchiveEditsByTab by remember {
+        mutableStateOf<Map<String, ArchiveEditSession>>(emptyMap())
+    }
+    var isSavingArchiveChanges by remember { mutableStateOf(false) }
+    var showPendingEditsDialog by remember { mutableStateOf(false) }
+    var showDiscardPendingDialog by remember { mutableStateOf(false) }
     var zipStatusMessage by remember { mutableStateOf<String?>(null) }
     var showZipDuplicateDialog by remember { mutableStateOf(false) }
     var showZipSaveDialog by remember { mutableStateOf(false) }
@@ -401,6 +425,87 @@ private fun LumpForgeApp(
     var musicDetails by remember { mutableStateOf<String?>(null) }
     var pendingMidiBytes by remember { mutableStateOf<ByteArray?>(null) }
     val coroutineScope = rememberCoroutineScope()
+
+    fun clearPendingReplacementSelection() {
+        pendingZipReplaceEntry = null
+        pendingZipReplaceSource = null
+        pendingZipOriginalFile = null
+        pendingZipOriginalDocument = null
+        pendingZipReplacementBytes = null
+    }
+
+    fun commitPendingArchiveChange(removeDuplicateSiblings: Boolean) {
+        val entry = pendingZipReplaceEntry
+        val source = pendingZipReplaceSource
+        val replacement = pendingZipReplacementBytes
+        val document = pendingZipOriginalDocument
+            ?: if (openedWad != null) openedWad?.document else openedZip?.document
+        if (entry == null || source == null || replacement == null || document == null) {
+            zipLoadError = "No se pudo registrar el cambio pendiente."
+            clearPendingReplacementSelection()
+            return
+        }
+        if (activeWorkspaceTabId == "home") {
+            zipLoadError = "Abre un WAD o PK3 antes de registrar cambios."
+            clearPendingReplacementSelection()
+            return
+        }
+
+        val tabId = activeWorkspaceTabId
+        val existing = pendingArchiveEditsByTab[tabId]
+        val change = PendingArchiveEdit(
+            entryIndex = entry.index,
+            entryName = entry.name,
+            replacementBytes = replacement,
+            removeDuplicateSiblings = removeDuplicateSiblings
+        )
+        val sourceFile = existing?.sourceFile ?: source
+        val originalDocument = existing?.originalDocument ?: document
+        val originalFile = existing?.originalFile ?: pendingZipOriginalFile
+        val updatedChanges = existing?.pendingChanges.orEmpty()
+            .filterNot { it.entryIndex == entry.index } + change
+        val session = ArchiveEditSession(
+            tabId = tabId,
+            fileName = existing?.fileName ?: (if (openedWad != null) openedWad?.name else openedZip?.name)
+                ?: document.name ?: sourceFile.name,
+            isWad = existing?.isWad ?: (openedWad != null),
+            sourceFile = sourceFile,
+            originalFile = originalFile,
+            originalDocument = originalDocument,
+            pendingChanges = updatedChanges
+        )
+        pendingArchiveEditsByTab = pendingArchiveEditsByTab + (tabId to session)
+        zipStatusMessage = "${updatedChanges.size} cambio(s) pendiente(s). Usa «Guardar cambios» en el menú lateral."
+        clearPendingReplacementSelection()
+    }
+
+    fun discardPendingArchiveEntry(entryIndex: Int) {
+        val tabId = activeWorkspaceTabId
+        val session = pendingArchiveEditsByTab[tabId] ?: return
+        val remaining = session.pendingChanges.filterNot { it.entryIndex == entryIndex }
+        pendingArchiveEditsByTab = if (remaining.isEmpty()) {
+            pendingArchiveEditsByTab - tabId
+        } else {
+            pendingArchiveEditsByTab + (tabId to session.copy(pendingChanges = remaining))
+        }
+        if (remaining.isEmpty()) {
+            showPendingEditsDialog = false
+            zipStatusMessage = "Se descartaron todos los cambios pendientes."
+        } else {
+            zipStatusMessage = "Cambio descartado. Quedan ${remaining.size} cambio(s) pendiente(s)."
+        }
+    }
+
+    fun discardAllActiveArchiveEdits() {
+        val tabId = activeWorkspaceTabId
+        val removed = pendingArchiveEditsByTab[tabId]
+        pendingArchiveEditsByTab = pendingArchiveEditsByTab - tabId
+        showDiscardPendingDialog = false
+        showPendingEditsDialog = false
+        if (removed != null) {
+            zipStatusMessage = "Se descartaron ${removed.pendingChanges.size} cambio(s) pendiente(s)."
+        }
+    }
 
     fun returnToHomeTab() {
         activeWorkspaceTabId = "home"
