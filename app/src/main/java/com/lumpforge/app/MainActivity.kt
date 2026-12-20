@@ -864,7 +864,10 @@ private fun LumpForgeApp(
     LaunchedEffect(openedZip?.document?.uri?.toString(), openedZip?.directFile?.absolutePath) {
         val source = openedZip
         if (source == null) {
-            zipOwnedCacheFile?.delete()
+            val previousCache = zipOwnedCacheFile
+            val retainedForPendingEdits = previousCache != null &&
+                pendingArchiveEditsByTab.values.any { it.sourceFile == previousCache }
+            if (!retainedForPendingEdits) previousCache?.delete()
             zipOwnedCacheFile = null
             zipBackingFile = null
             zipArchive = null
@@ -883,7 +886,9 @@ private fun LumpForgeApp(
         val previousCache = zipOwnedCacheFile
         zipOwnedCacheFile = null
         zipBackingFile = null
-        previousCache?.delete()
+        val retainedForPendingEdits = previousCache != null &&
+            pendingArchiveEditsByTab.values.any { it.sourceFile == previousCache }
+        if (!retainedForPendingEdits) previousCache?.delete()
         var stagedFile: File? = null
         try {
             val resolved = withContext(Dispatchers.IO) {
@@ -894,6 +899,10 @@ private fun LumpForgeApp(
                     }
                     direct
                 } else {
+                    val availableCacheBytes = context.cacheDir.usableSpace
+                    require(source.size <= availableCacheBytes) {
+                        "No hay espacio suficiente en la caché para preparar este PK3/ZIP."
+                    }
                     val temp = File.createTempFile("lumpforge-pk3-", ".zip", context.cacheDir)
                     stagedFile = temp
                     val input = context.contentResolver.openInputStream(source.document.uri)
@@ -907,8 +916,8 @@ private fun LumpForgeApp(
                                 if (count < 0) break
                                 if (count == 0) continue
                                 total += count.toLong()
-                                require(total <= 64L * 1024L * 1024L) {
-                                    "El archivo supera el límite de 64 MB del modo normal. Activa el modo archivos grandes."
+                                require(total <= availableCacheBytes) {
+                                    "No hay espacio suficiente en la caché para completar la copia del PK3/ZIP."
                                 }
                                 output.write(buffer, 0, count)
                             }
@@ -2083,7 +2092,10 @@ private fun LumpForgeApp(
     LaunchedEffect(openedWad?.document?.uri?.toString(), openedWad?.directFile?.absolutePath) {
         val source = openedWad
         if (source == null) {
-            wadOwnedCacheFile?.delete()
+            val previousCache = wadOwnedCacheFile
+            val retainedForPendingEdits = previousCache != null &&
+                pendingArchiveEditsByTab.values.any { it.sourceFile == previousCache }
+            if (!retainedForPendingEdits) previousCache?.delete()
             wadOwnedCacheFile = null
             wadBackingFile = null
             wadArchiveIndex = null
@@ -2096,12 +2108,18 @@ private fun LumpForgeApp(
         wadBackingFile = null
         wadArchiveIndex = null
         wadIndexError = null
-        previousCache?.delete()
+        val retainedForPendingEdits = previousCache != null &&
+            pendingArchiveEditsByTab.values.any { it.sourceFile == previousCache }
+        if (!retainedForPendingEdits) previousCache?.delete()
 
         var staged: File? = null
         try {
             val backing = withContext(Dispatchers.IO) {
                 source.directFile?.takeIf { it.isFile && it.canRead() } ?: run {
+                    val availableCacheBytes = context.cacheDir.usableSpace
+                    require(source.size <= availableCacheBytes) {
+                        "No hay espacio suficiente en la caché para preparar este WAD."
+                    }
                     val temp = File.createTempFile("lumpforge-wad-", ".wad", context.cacheDir)
                     staged = temp
                     val input = context.contentResolver.openInputStream(source.document.uri)
@@ -2115,8 +2133,8 @@ private fun LumpForgeApp(
                                 if (count < 0) break
                                 if (count == 0) continue
                                 total += count.toLong()
-                                require(total <= 64L * 1024L * 1024L) {
-                                    "El WAD supera el límite de 64 MB para exportar o reemplazar lumps en modo normal. Usa el modo archivos grandes."
+                                require(total <= availableCacheBytes) {
+                                    "No hay espacio suficiente en la caché para completar la copia del WAD."
                                 }
                                 output.write(buffer, 0, count)
                             }
