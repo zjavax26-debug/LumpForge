@@ -411,4 +411,19 @@
     <string name="archive_batch_limit_total" formatted="false">La selección supera el límite combinado de 256 MB.</string>
     <string name="archive_batch_error" formatted="false">No se pudieron exportar los recursos seleccionados.</string>
     <string name="archive_batch_prepare_error" formatted="false">No se pudo preparar la exportación múltiple.</string>
+    <string name="archive_edit_modified" formatted="false">Modificado</string>
+    <string name="archive_pending_count_prefix" formatted="false">Cambios pendientes: </string>
+    <string name="archive_view_pending" formatted="false">Ver cambios pendientes</string>
+    <string name="archive_discard_all" formatted="false">Descartar todos los cambios</string>
+    <string name="archive_pending_title" formatted="false">Cambios pendientes</string>
+    <string name="archive_discard_all_short" formatted="false">Descartar todos</string>
+    <string name="archive_discard" formatted="false">Descartar</string>
+    <string name="archive_resource_number" formatted="false">Recurso #</string>
+    <string name="archive_active_no_pending" formatted="false">La pestaña activa no tiene cambios pendientes.</string>
+    <string name="archive_close_pending_warning" formatted="false">Esta pestaña tiene cambios pendientes. Guárdalos o descártalos desde el menú lateral antes de cerrarla.</string>
+    <string name="archive_save_applies_prefix" formatted="false">Se aplicarán </string>
+    <string name="archive_save_applies_suffix" formatted="false"> modificaciones en una sola reconstrucción del archivo.</string>
+    <string name="archive_single_backup_note" formatted="false">Sobrescribir el original crea un único respaldo .bk antes de reemplazarlo.</string>
+    <string name="archive_copy_opened" formatted="false">Copia editada guardada y abierta en una pestaña nueva.</string>
+    <string name="archive_discarded_all" formatted="false">Se descartaron todos los cambios pendientes.</string>
 </resources>
