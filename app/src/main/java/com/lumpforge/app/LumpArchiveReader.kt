@@ -593,7 +593,6 @@ internal object LumpArchiveReader {
             }
 
             val entries = ArrayList<LumpArchiveEntry>(end.entryCount.toInt())
-            val duplicateGroups = LinkedHashMap<String, MutableList<Int>>()
             var expandedTotal = 0L
             input.seek(end.centralDirectoryOffset)
             val directoryEnd = end.centralDirectoryOffset + end.centralDirectorySize
@@ -670,7 +669,6 @@ internal object LumpArchiveReader {
                 val directory = path.endsWith("/") || path.endsWith("\\")
                 val pathSafe = isSafeArchivePath(path)
                 expandedTotal += uncompressedSize
-                duplicateGroups.getOrPut(normalizeZipPath(path)) { ArrayList() }.add(index)
                 entries += LumpArchiveEntry(
                     index = index,
                     name = path,
