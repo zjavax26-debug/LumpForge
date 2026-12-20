@@ -34,6 +34,9 @@ class LumpArchiveReaderTest {
         assertEquals("PK3/ZIP", index.archiveType)
         assertEquals(3, index.entries.size)
         assertEquals(listOf(0, 2), index.duplicates.single().entryIndices)
+        assertTrue(index.entries[0].zipDuplicate)
+        assertTrue(index.entries[2].zipDuplicate)
+        assertEquals(byteArrayOf(1, 2, 3).toList(), LumpArchiveReader.readEntry(file, index.entries[0]).toList())
         assertEquals(byteArrayOf(4, 5, 6).toList(), LumpArchiveReader.readEntry(file, index.entries[2]).toList())
     }
 
