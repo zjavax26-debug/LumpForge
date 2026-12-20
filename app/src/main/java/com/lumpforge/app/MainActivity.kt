@@ -1364,10 +1364,7 @@ private fun LumpForgeApp(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) {
-            pendingZipReplaceEntry = null
-            pendingZipReplaceSource = null
-            pendingZipOriginalFile = null
-            pendingZipOriginalDocument = null
+            clearPendingReplacementSelection()
         } else {
             val entry = pendingZipReplaceEntry
             val source = pendingZipReplaceSource
@@ -1376,7 +1373,7 @@ private fun LumpForgeApp(
                     try {
                         val bytes = withContext(Dispatchers.IO) {
                             val input = context.contentResolver.openInputStream(uri)
-                                ?: throw IllegalStateException("Android could not open the replacement file.")
+                                ?: throw IllegalStateException("Android no pudo abrir el archivo de reemplazo.")
                             input.use { stream ->
                                 val output = java.io.ByteArrayOutputStream()
                                 val buffer = ByteArray(64 * 1024)
@@ -1387,14 +1384,14 @@ private fun LumpForgeApp(
                                     if (count == 0) continue
                                     total += count.toLong()
                                     require(total <= LumpArchiveReader.MAX_SELECTED_ENTRY_BYTES) {
-                                        "Replacement files are limited to 64 MB."
+                                        "Los archivos de reemplazo están limitados a 64 MB."
                                     }
                                     output.write(buffer, 0, count)
                                 }
                                 output.toByteArray()
                             }
                         }
-                        require(bytes.isNotEmpty()) { "The replacement file is empty." }
+                        require(bytes.isNotEmpty()) { "El archivo de reemplazo está vacío." }
                         pendingZipReplacementBytes = bytes
                         val currentDuplicateIndex = if (openedWad != null) wadArchiveIndex else zipArchive
                         val hasDuplicates = currentDuplicateIndex?.duplicates?.any {
@@ -1403,16 +1400,11 @@ private fun LumpForgeApp(
                         if (hasDuplicates) {
                             showZipDuplicateDialog = true
                         } else {
-                            preserveZipDuplicates = true
-                            showZipSaveDialog = true
+                            commitPendingArchiveChange(removeDuplicateSiblings = false)
                         }
                     } catch (error: Exception) {
-                        pendingZipReplaceEntry = null
-                        pendingZipReplaceSource = null
-                        pendingZipOriginalFile = null
-            pendingZipOriginalDocument = null
-                        pendingZipReplacementBytes = null
-                        zipLoadError = error.localizedMessage ?: "Could not read the replacement file."
+                        clearPendingReplacementSelection()
+                        zipLoadError = error.localizedMessage ?: "No se pudo leer el archivo de reemplazo."
                     }
                 }
             }
@@ -1484,78 +1476,41 @@ private fun LumpForgeApp(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         val prepared = pendingZipSaveCopyFile
+        val suggestedName = pendingZipSaveCopyName
         pendingZipSaveCopyFile = null
-        pendingZipReplaceEntry = null
-        pendingZipReplaceSource = null
-        pendingZipOriginalFile = null
-            pendingZipOriginalDocument = null
-        pendingZipReplacementBytes = null
+        pendingZipSaveCopyName = null
         if (uri != null && prepared != null) {
             coroutineScope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         val output = context.contentResolver.openOutputStream(uri)
-                            ?: throw IllegalStateException("Android could not create the archive copy.")
-                        output.use { sink -> prepared.inputStream().buffered().use { it.copyTo(sink) } }
+                            ?: throw IllegalStateException("Android no pudo crear la copia del archivo.")
+                        output.use { sink ->
+                            prepared.inputStream().buffered().use { it.copyTo(sink) }
+                        }
                     }
-                    zipStatusMessage = "Copia de archivo guardada."
+                    val document = DocumentFile.fromSingleUri(context, uri)
+                        ?: throw IllegalStateException("Android no pudo abrir la copia guardada.")
+                    val savedName = document.name ?: suggestedName ?: "archive_edited.zip"
+                    val savedSize = document.length().takeIf { it > 0L } ?: prepared.length()
+                    openArchiveTab(
+                        BrowserEntry(
+                            document = document,
+                            name = savedName,
+                            isDirectory = false,
+                            size = savedSize,
+                            mimeType = document.type
+                        )
+                    )
+                    zipStatusMessage = "Copia editada guardada y abierta en una pestaña nueva."
                 } catch (error: Exception) {
-                    zipLoadError = error.localizedMessage ?: "Could not save the archive copy."
+                    zipLoadError = error.localizedMessage ?: "No se pudo guardar la copia editada."
                 } finally {
                     withContext(Dispatchers.IO) { prepared.delete() }
                 }
             }
         } else {
             prepared?.delete()
-        }
-    }
-
-    suspend fun prepareZipArchiveCopy(): File {
-        val source = pendingZipReplaceSource
-            ?: throw IllegalStateException("The source archive is no longer open.")
-        val entry = pendingZipReplaceEntry
-            ?: throw IllegalStateException("No archive entry is selected for replacement.")
-        val replacement = pendingZipReplacementBytes
-            ?: throw IllegalStateException("Choose a replacement file first.")
-        val output = File.createTempFile("lumpforge-edited-", ".zip", context.cacheDir)
-        try {
-            withContext(Dispatchers.IO) {
-                LumpArchiveFileWriter.rewriteToFile(
-                    source = source,
-                    output = output,
-                    targetEntryIndex = entry.index,
-                    replacementBytes = replacement,
-                    replacementEntryName = entry.name,
-                    preserveDuplicates = preserveZipDuplicates
-                )
-                LumpArchiveReader.read(output)
-            }
-            return output
-        } catch (error: Exception) {
-            output.delete()
-            throw error
-        }
-    }
-
-    fun startZipSaveCopy() {
-        zipLoadError = null
-        showZipSaveDialog = false
-        coroutineScope.launch {
-            try {
-                val prepared = prepareZipArchiveCopy()
-                pendingZipSaveCopyFile = prepared
-                val originalName = openedWad?.name ?: openedZip?.name ?: "archive.zip"
-                val extension = originalName.substringAfterLast('.', "zip")
-                val base = originalName.substringBeforeLast('.', originalName)
-                zipCopyDestination.launch(base + "_edited." + extension)
-            } catch (error: Exception) {
-                zipLoadError = error.localizedMessage ?: "Could not prepare the archive copy."
-                pendingZipReplaceEntry = null
-                pendingZipReplaceSource = null
-                pendingZipOriginalFile = null
-            pendingZipOriginalDocument = null
-                pendingZipReplacementBytes = null
-            }
         }
     }
 
@@ -1639,8 +1594,7 @@ private fun LumpForgeApp(
         if (hasDuplicates) {
             showZipDuplicateDialog = true
         } else {
-            preserveZipDuplicates = true
-            showZipSaveDialog = true
+            commitPendingArchiveChange(removeDuplicateSiblings = false)
         }
     }
 
@@ -1688,128 +1642,188 @@ private fun LumpForgeApp(
             if (hasDuplicates) {
                 showZipDuplicateDialog = true
             } else {
-                preserveZipDuplicates = true
-                showZipSaveDialog = true
+                commitPendingArchiveChange(removeDuplicateSiblings = false)
             }
         } catch (error: Exception) {
             zipTextEditorError = error.localizedMessage ?: "No se pudo preparar el texto editado."
         }
     }
 
-    fun startZipOverwrite() {
-        showZipOverwriteDialog = false
+    suspend fun prepareArchiveSessionCopy(session: ArchiveEditSession): File {
+        require(session.pendingChanges.isNotEmpty()) { "No hay cambios pendientes para guardar." }
+        require(session.sourceFile.isFile && session.sourceFile.canRead()) {
+            "El archivo original de la sesión ya no está disponible."
+        }
+        val suffix = if (session.isWad) ".wad" else ".zip"
+        val output = File.createTempFile("lumpforge-edited-", suffix, context.cacheDir)
+        try {
+            withContext(Dispatchers.IO) {
+                LumpArchiveFileWriter.rewriteToFile(
+                    source = session.sourceFile,
+                    output = output,
+                    replacements = session.pendingChanges.map { change ->
+                        LumpArchiveReplacement(
+                            entryIndex = change.entryIndex,
+                            entryName = change.entryName,
+                            replacementBytes = change.replacementBytes,
+                            removeDuplicateSiblings = change.removeDuplicateSiblings
+                        )
+                    }
+                )
+                val verified = LumpArchiveReader.read(output)
+                require(verified.entries.isNotEmpty()) {
+                    "El archivo reconstruido no contiene recursos."
+                }
+            }
+            return output
+        } catch (error: Exception) {
+            output.delete()
+            throw error
+        }
+    }
+
+    fun startZipSaveCopy() {
+        val tabId = activeWorkspaceTabId
+        val session = pendingArchiveEditsByTab[tabId]
+        if (session == null || session.pendingChanges.isEmpty()) return
         zipLoadError = null
+        showZipSaveDialog = false
+        coroutineScope.launch {
+            try {
+                val prepared = prepareArchiveSessionCopy(session)
+                pendingZipSaveCopyFile = prepared
+                val extension = if (session.isWad) "wad" else "pk3"
+                val base = session.fileName.substringBeforeLast('.', session.fileName)
+                pendingZipSaveCopyName = base + "_edited." + extension
+                zipCopyDestination.launch(pendingZipSaveCopyName!!)
+            } catch (error: Exception) {
+                zipLoadError = error.localizedMessage ?: "No se pudo preparar la copia editada."
+            }
+        }
+    }
+
+    fun startZipOverwrite() {
+        val tabId = activeWorkspaceTabId
+        val session = pendingArchiveEditsByTab[tabId]
+        if (session == null || session.pendingChanges.isEmpty()) return
+        showZipOverwriteDialog = false
+        showZipSaveDialog = false
+        zipLoadError = null
+        isSavingArchiveChanges = true
         coroutineScope.launch {
             var preparedSafCopy: File? = null
             var refreshedSafCopy: File? = null
             try {
-                val directSource = pendingZipOriginalFile
-                val documentSource = pendingZipOriginalDocument
-                    ?: throw IllegalStateException("The original archive is no longer available.")
-                val entry = pendingZipReplaceEntry
-                    ?: throw IllegalStateException("No archive entry is selected.")
-                val replacement = pendingZipReplacementBytes
-                    ?: throw IllegalStateException("No replacement data is available.")
+                val replacements = session.pendingChanges.map { change ->
+                    LumpArchiveReplacement(
+                        entryIndex = change.entryIndex,
+                        entryName = change.entryName,
+                        replacementBytes = change.replacementBytes,
+                        removeDuplicateSiblings = change.removeDuplicateSiblings
+                    )
+                }
 
-                val backupName = if (directSource != null) {
+                val backupName: String
+                val refreshedIndex: LumpArchiveIndex
+                val refreshedFile: File
+                if (session.originalFile != null) {
+                    val original = session.originalFile
                     val backup = withContext(Dispatchers.IO) {
                         LumpArchiveFileWriter.overwriteSafely(
-                            source = directSource,
-                            targetEntryIndex = entry.index,
-                            replacementBytes = replacement,
-                            replacementEntryName = entry.name,
-                            preserveDuplicates = preserveZipDuplicates,
+                            source = original,
+                            replacements = replacements,
                             createBackup = true
                         )
                     }
-                    val refreshed = withContext(Dispatchers.IO) { LumpArchiveReader.read(directSource) }
-                    if (openedWad != null) {
-                        val refreshedWad = withContext(Dispatchers.IO) {
-                            directSource.inputStream().use { WadReader.read(it, directSource.length()) }
-                        }
-                        wadBackingFile = directSource
-                        wadArchiveIndex = refreshed
-                        wadArchive = refreshedWad
-                        selectedLump = null
-                    } else {
-                        zipBackingFile = directSource
-                        zipArchive = refreshed
-                        selectedArchiveEntry = refreshed.entries.getOrNull(entry.index)
+                    backupName = backup?.name.orEmpty()
+                    refreshedFile = original
+                    refreshedIndex = withContext(Dispatchers.IO) {
+                        LumpArchiveReader.read(original)
                     }
-                    backup?.name ?: ""
                 } else {
-                    preparedSafCopy = prepareZipArchiveCopy()
+                    val originalDocument = session.originalDocument
+                    preparedSafCopy = prepareArchiveSessionCopy(session)
                     val backup = withContext(Dispatchers.IO) {
                         overwriteSafDocumentSafely(
                             context = context,
-                            source = documentSource,
+                            source = originalDocument,
                             preparedArchive = requireNotNull(preparedSafCopy)
                         )
                     }
+                    backupName = backup.name.orEmpty()
                     refreshedSafCopy = withContext(Dispatchers.IO) {
-                        val refreshedFile = File.createTempFile(
+                        val refreshed = File.createTempFile(
                             "lumpforge-refreshed-",
-                            ".zip",
+                            if (session.isWad) ".wad" else ".zip",
                             context.cacheDir
                         )
                         try {
-                            val input = context.contentResolver.openInputStream(documentSource.uri)
-                                ?: throw IllegalStateException("Android could not reopen the saved archive.")
+                            val input = context.contentResolver.openInputStream(originalDocument.uri)
+                                ?: throw IllegalStateException("Android no pudo volver a abrir el archivo guardado.")
                             input.use { sourceStream ->
-                                refreshedFile.outputStream().buffered().use { output ->
+                                refreshed.outputStream().buffered().use { output ->
                                     sourceStream.copyTo(output)
                                 }
                             }
-                            LumpArchiveReader.read(refreshedFile)
-                            refreshedFile
+                            LumpArchiveReader.read(refreshed)
+                            refreshed
                         } catch (error: Exception) {
-                            refreshedFile.delete()
+                            refreshed.delete()
                             throw error
                         }
                     }
-                    val refreshedIndex = withContext(Dispatchers.IO) {
-                        LumpArchiveReader.read(refreshedSafCopy!!)
+                    refreshedFile = refreshedSafCopy!!
+                    refreshedIndex = withContext(Dispatchers.IO) {
+                        LumpArchiveReader.read(refreshedFile)
                     }
-                    if (openedWad != null) {
-                        val refreshedWad = withContext(Dispatchers.IO) {
-                            refreshedSafCopy!!.inputStream().use {
-                                WadReader.read(it, refreshedSafCopy!!.length())
-                            }
-                        }
-                        val oldCache = wadOwnedCacheFile
-                        wadOwnedCacheFile = refreshedSafCopy
-                        wadBackingFile = refreshedSafCopy
-                        wadArchiveIndex = refreshedIndex
-                        wadArchive = refreshedWad
-                        selectedLump = null
-                        oldCache?.takeIf { it != refreshedSafCopy }?.delete()
-                    } else {
-                        val oldCache = zipOwnedCacheFile
-                        zipOwnedCacheFile = refreshedSafCopy
-                        zipBackingFile = refreshedSafCopy
-                        zipArchive = refreshedIndex
-                        selectedArchiveEntry = refreshedIndex.entries.getOrNull(entry.index)
-                        oldCache?.takeIf { it != refreshedSafCopy }?.delete()
-                    }
-                    backup.name ?: ""
                 }
 
-                selectedArchiveEntry = zipArchive?.entries?.getOrNull(entry.index)
-                zipStatusMessage = if (backupName.isNotBlank()) {
-                    "Archivo sobrescrito. Respaldo: " + backupName
+                if (session.isWad) {
+                    val refreshedWad = withContext(Dispatchers.IO) {
+                        refreshedFile.inputStream().use {
+                            WadReader.read(it, refreshedFile.length())
+                        }
+                    }
+                    val oldCache = wadOwnedCacheFile
+                    wadBackingFile = refreshedFile
+                    wadOwnedCacheFile = if (session.originalFile == null) refreshedFile else null
+                    wadArchiveIndex = refreshedIndex
+                    wadArchive = refreshedWad
+                    selectedLump = selectedLump?.index?.let { refreshedWad.lumps.getOrNull(it) }
+                    if (oldCache != null && oldCache != refreshedFile &&
+                        pendingArchiveEditsByTab.filterKeys { it != tabId }.values.none { it.sourceFile == oldCache }
+                    ) oldCache.delete()
                 } else {
-                    "Archivo sobrescrito."
+                    val oldCache = zipOwnedCacheFile
+                    zipBackingFile = refreshedFile
+                    zipOwnedCacheFile = if (session.originalFile == null) refreshedFile else null
+                    zipArchive = refreshedIndex
+                    selectedArchiveEntry = selectedArchiveEntry?.index?.let {
+                        refreshedIndex.entries.getOrNull(it)
+                    }
+                    if (oldCache != null && oldCache != refreshedFile &&
+                        pendingArchiveEditsByTab.filterKeys { it != tabId }.values.none { it.sourceFile == oldCache }
+                    ) oldCache.delete()
+                }
+
+                if (session.originalFile == null && session.sourceFile != refreshedFile &&
+                    session.sourceFile.parentFile == context.cacheDir &&
+                    pendingArchiveEditsByTab.filterKeys { it != tabId }.values.none { it.sourceFile == session.sourceFile }
+                ) {
+                    session.sourceFile.delete()
+                }
+                pendingArchiveEditsByTab = pendingArchiveEditsByTab - tabId
+                showPendingEditsDialog = false
+                zipStatusMessage = if (backupName.isNotBlank()) {
+                    "Se guardaron ${session.pendingChanges.size} cambio(s). Respaldo: " + backupName
+                } else {
+                    "Se guardaron ${session.pendingChanges.size} cambio(s) en el archivo original."
                 }
             } catch (error: Exception) {
-                zipLoadError = error.localizedMessage ?: "Could not overwrite the archive."
-                refreshedSafCopy?.delete()
+                zipLoadError = error.localizedMessage ?: "No se pudieron guardar los cambios del archivo."
             } finally {
                 preparedSafCopy?.delete()
-                pendingZipReplaceEntry = null
-                pendingZipReplaceSource = null
-                pendingZipOriginalFile = null
-                pendingZipOriginalDocument = null
-                pendingZipReplacementBytes = null
+                isSavingArchiveChanges = false
             }
         }
     }
