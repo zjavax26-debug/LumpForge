@@ -253,7 +253,8 @@ private data class PendingArchiveEdit(
     val entryIndex: Int,
     val entryName: String,
     val replacementBytes: ByteArray,
-    val removeDuplicateSiblings: Boolean
+    val removeDuplicateSiblings: Boolean,
+    val patchOffsetWithinEntry: Long? = null
 )
 
 private data class ArchiveEditSession(
@@ -346,6 +347,7 @@ private fun LumpForgeApp(
     var pendingZipOriginalFile by remember { mutableStateOf<File?>(null) }
     var pendingZipOriginalDocument by remember { mutableStateOf<DocumentFile?>(null) }
     var pendingZipReplacementBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingZipReplacementOffset by remember { mutableStateOf<Long?>(null) }
     var pendingZipSaveCopyFile by remember { mutableStateOf<File?>(null) }
     var pendingZipSaveCopyName by remember { mutableStateOf<String?>(null) }
     var pendingArchiveEditsByTab by remember {
@@ -432,6 +434,7 @@ private fun LumpForgeApp(
         pendingZipOriginalFile = null
         pendingZipOriginalDocument = null
         pendingZipReplacementBytes = null
+        pendingZipReplacementOffset = null
     }
 
     fun commitPendingArchiveChange(removeDuplicateSiblings: Boolean) {
@@ -457,7 +460,8 @@ private fun LumpForgeApp(
             entryIndex = entry.index,
             entryName = entry.name,
             replacementBytes = replacement,
-            removeDuplicateSiblings = removeDuplicateSiblings
+            removeDuplicateSiblings = removeDuplicateSiblings,
+            patchOffsetWithinEntry = pendingZipReplacementOffset
         )
         val sourceFile = existing?.sourceFile ?: source
         val originalDocument = existing?.originalDocument ?: document
@@ -564,6 +568,11 @@ private fun LumpForgeApp(
     }
 
     fun closeWorkspaceTab(tabId: String) {
+        if (pendingArchiveEditsByTab.containsKey(tabId)) {
+            activateWorkspaceTab(tabId)
+            zipLoadError = "Esta pestaña tiene cambios pendientes. Guárdalos o descártalos desde el menú lateral antes de cerrarla."
+            return
+        }
         openWorkspaceTabs = openWorkspaceTabs.filterNot { it.id == tabId }
         if (activeWorkspaceTabId == tabId) returnToHomeTab()
     }
@@ -1393,6 +1402,7 @@ private fun LumpForgeApp(
                         }
                         require(bytes.isNotEmpty()) { "El archivo de reemplazo está vacío." }
                         pendingZipReplacementBytes = bytes
+                        pendingZipReplacementOffset = null
                         val currentDuplicateIndex = if (openedWad != null) wadArchiveIndex else zipArchive
                         val hasDuplicates = currentDuplicateIndex?.duplicates?.any {
                             entry.index in it.entryIndices
@@ -1589,6 +1599,7 @@ private fun LumpForgeApp(
         pendingZipOriginalFile = zipImageEditorOriginalFile
         pendingZipOriginalDocument = zipImageEditorOriginalDocument
         pendingZipReplacementBytes = replacement
+        pendingZipReplacementOffset = null
         val hasDuplicates = zipImageEditorHasDuplicates
         closeArchiveImageEditor()
         if (hasDuplicates) {
@@ -1633,6 +1644,7 @@ private fun LumpForgeApp(
             pendingZipOriginalFile = if (isWadArchive) openedWad?.directFile else openedZip?.directFile
             pendingZipOriginalDocument = if (isWadArchive) openedWad?.document else openedZip?.document
             pendingZipReplacementBytes = replacement
+            pendingZipReplacementOffset = null
             showZipTextEditor = false
 
             val activeIndex = if (isWadArchive) wadArchiveIndex else zipArchive
@@ -1666,7 +1678,8 @@ private fun LumpForgeApp(
                             entryIndex = change.entryIndex,
                             entryName = change.entryName,
                             replacementBytes = change.replacementBytes,
-                            removeDuplicateSiblings = change.removeDuplicateSiblings
+                            removeDuplicateSiblings = change.removeDuplicateSiblings,
+                            patchOffsetWithinEntry = change.patchOffsetWithinEntry
                         )
                     }
                 )
@@ -1719,7 +1732,8 @@ private fun LumpForgeApp(
                         entryIndex = change.entryIndex,
                         entryName = change.entryName,
                         replacementBytes = change.replacementBytes,
-                        removeDuplicateSiblings = change.removeDuplicateSiblings
+                        removeDuplicateSiblings = change.removeDuplicateSiblings,
+                        patchOffsetWithinEntry = change.patchOffsetWithinEntry
                     )
                 }
 
