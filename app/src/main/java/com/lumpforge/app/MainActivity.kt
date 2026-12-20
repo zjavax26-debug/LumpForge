@@ -253,8 +253,7 @@ private data class PendingArchiveEdit(
     val entryIndex: Int,
     val entryName: String,
     val replacementBytes: ByteArray,
-    val removeDuplicateSiblings: Boolean,
-    val patchOffsetWithinEntry: Long? = null
+    val removeDuplicateSiblings: Boolean
 )
 
 private data class ArchiveEditSession(
@@ -347,7 +346,6 @@ private fun LumpForgeApp(
     var pendingZipOriginalFile by remember { mutableStateOf<File?>(null) }
     var pendingZipOriginalDocument by remember { mutableStateOf<DocumentFile?>(null) }
     var pendingZipReplacementBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var pendingZipReplacementOffset by remember { mutableStateOf<Long?>(null) }
     var pendingZipSaveCopyFile by remember { mutableStateOf<File?>(null) }
     var pendingZipSaveCopyName by remember { mutableStateOf<String?>(null) }
     var pendingArchiveEditsByTab by remember {
@@ -433,7 +431,6 @@ private fun LumpForgeApp(
         pendingZipOriginalFile = null
         pendingZipOriginalDocument = null
         pendingZipReplacementBytes = null
-        pendingZipReplacementOffset = null
     }
 
     fun commitPendingArchiveChange(removeDuplicateSiblings: Boolean) {
@@ -460,7 +457,6 @@ private fun LumpForgeApp(
             entryName = entry.name,
             replacementBytes = replacement,
             removeDuplicateSiblings = removeDuplicateSiblings,
-            patchOffsetWithinEntry = pendingZipReplacementOffset
         )
         val sourceFile = existing?.sourceFile ?: source
         val originalDocument = existing?.originalDocument ?: document
@@ -1417,8 +1413,7 @@ private fun LumpForgeApp(
                         }
                         require(bytes.isNotEmpty()) { "El archivo de reemplazo está vacío." }
                         pendingZipReplacementBytes = bytes
-                        pendingZipReplacementOffset = null
-                        val currentDuplicateIndex = if (openedWad != null) wadArchiveIndex else zipArchive
+                                        val currentDuplicateIndex = if (openedWad != null) wadArchiveIndex else zipArchive
                         val hasDuplicates = currentDuplicateIndex?.duplicates?.any {
                             entry.index in it.entryIndices
                         } == true
@@ -1694,7 +1689,6 @@ private fun LumpForgeApp(
                             entryName = change.entryName,
                             replacementBytes = change.replacementBytes,
                             removeDuplicateSiblings = change.removeDuplicateSiblings,
-                            patchOffsetWithinEntry = change.patchOffsetWithinEntry
                         )
                     }
                 )
@@ -1752,7 +1746,6 @@ private fun LumpForgeApp(
                         entryName = change.entryName,
                         replacementBytes = change.replacementBytes,
                         removeDuplicateSiblings = change.removeDuplicateSiblings,
-                        patchOffsetWithinEntry = change.patchOffsetWithinEntry
                     )
                 }
 
@@ -1903,14 +1896,32 @@ private fun LumpForgeApp(
                     ?: throw IllegalStateException("No se encontró SECTORS en el índice del WAD.")
                 val source = wadBackingFile
                     ?: throw IllegalStateException("El WAD original ya no está disponible.")
-                val replacement = WadSectorCodec.encode(editedSector)
+                require(sectorIndex in mapData.sectors.indices) {
+                    "El sector editado no está disponible en la vista previa actual."
+                }
+                require(sectorsLump.size <= 32L * 1024L * 1024L) {
+                    "El recurso SECTORS supera el límite seguro de edición."
+                }
+                val updatedSectors = mapData.sectors.toMutableList().apply {
+                    this[sectorIndex] = editedSector
+                }
+                val replacement = ByteArray(sectorsLump.size.toInt())
+                updatedSectors.forEachIndexed { index, sector ->
+                    val record = WadSectorCodec.encode(sector)
+                    System.arraycopy(
+                        record,
+                        0,
+                        replacement,
+                        index * WadSectorCodec.RECORD_SIZE,
+                        record.size
+                    )
+                }
 
                 pendingZipReplaceEntry = entry
                 pendingZipReplaceSource = source
                 pendingZipOriginalFile = sourceWad.directFile
                 pendingZipOriginalDocument = sourceWad.document
                 pendingZipReplacementBytes = replacement
-                pendingZipReplacementOffset = sectorIndex.toLong() * WadSectorCodec.RECORD_SIZE
 
                 val hasDuplicates = wadArchiveIndex?.duplicates?.any {
                     entry.index in it.entryIndices
@@ -1921,15 +1932,7 @@ private fun LumpForgeApp(
                     commitPendingArchiveChange(removeDuplicateSiblings = false)
                 }
 
-                mapPreviewData = mapPreviewData?.let { current ->
-                    if (sectorIndex in current.sectors.indices) {
-                        current.copy(
-                            sectors = current.sectors.toMutableList().apply {
-                                this[sectorIndex] = editedSector
-                            }
-                        )
-                    } else current
-                }
+                mapPreviewData = mapPreviewData?.copy(sectors = updatedSectors)
                 previewMessage = "Sector #" + sectorIndex +
                     " modificado. El cambio quedó pendiente de guardar."
             } catch (error: Exception) {
