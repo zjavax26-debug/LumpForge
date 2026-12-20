@@ -360,7 +360,6 @@ private fun LumpForgeApp(
     var showZipDuplicateDialog by remember { mutableStateOf(false) }
     var showZipSaveDialog by remember { mutableStateOf(false) }
     var showZipOverwriteDialog by remember { mutableStateOf(false) }
-    var preserveZipDuplicates by remember { mutableStateOf(true) }
     var soundFontUriString by remember {
         mutableStateOf(audioPreferences.getString("soundfont_uri", null))
     }
@@ -479,8 +478,20 @@ private fun LumpForgeApp(
             pendingChanges = updatedChanges
         )
         pendingArchiveEditsByTab = pendingArchiveEditsByTab + (tabId to session)
+        zipLoadError = null
         zipStatusMessage = "${updatedChanges.size} cambio(s) pendiente(s). Usa «Guardar cambios» en el menú lateral."
         clearPendingReplacementSelection()
+    }
+
+    fun cleanupUnreferencedSessionCache(session: ArchiveEditSession) {
+        val source = session.sourceFile
+        if (source.parentFile != context.cacheDir) return
+        val isCurrentBacking = source == zipBackingFile || source == wadBackingFile ||
+            source == zipOwnedCacheFile || source == wadOwnedCacheFile
+        val isReferencedByAnotherSession = pendingArchiveEditsByTab.values.any {
+            it.tabId != session.tabId && it.sourceFile == source
+        }
+        if (!isCurrentBacking && !isReferencedByAnotherSession) source.delete()
     }
 
     fun discardPendingArchiveEntry(entryIndex: Int) {
@@ -493,7 +504,9 @@ private fun LumpForgeApp(
             pendingArchiveEditsByTab + (tabId to session.copy(pendingChanges = remaining))
         }
         if (remaining.isEmpty()) {
+            cleanupUnreferencedSessionCache(session)
             showPendingEditsDialog = false
+            zipLoadError = null
             zipStatusMessage = "Se descartaron todos los cambios pendientes."
         } else {
             zipStatusMessage = "Cambio descartado. Quedan ${remaining.size} cambio(s) pendiente(s)."
@@ -507,6 +520,8 @@ private fun LumpForgeApp(
         showDiscardPendingDialog = false
         showPendingEditsDialog = false
         if (removed != null) {
+            cleanupUnreferencedSessionCache(removed)
+            zipLoadError = null
             zipStatusMessage = "Se descartaron ${removed.pendingChanges.size} cambio(s) pendiente(s)."
         }
     }
@@ -1705,7 +1720,11 @@ private fun LumpForgeApp(
             try {
                 val prepared = prepareArchiveSessionCopy(session)
                 pendingZipSaveCopyFile = prepared
-                val extension = if (session.isWad) "wad" else "pk3"
+                val extension = if (session.isWad) "wad" else {
+                    session.fileName.substringAfterLast('.', "pk3")
+                        .lowercase(Locale.ROOT)
+                        .takeIf { it == "zip" || it == "pk3" } ?: "pk3"
+                }
                 val base = session.fileName.substringBeforeLast('.', session.fileName)
                 pendingZipSaveCopyName = base + "_edited." + extension
                 zipCopyDestination.launch(pendingZipSaveCopyName!!)
@@ -1827,7 +1846,9 @@ private fun LumpForgeApp(
                     session.sourceFile.delete()
                 }
                 pendingArchiveEditsByTab = pendingArchiveEditsByTab - tabId
+                cleanupUnreferencedSessionCache(session.copy(sourceFile = if (session.originalFile == null) session.sourceFile else refreshedFile))
                 showPendingEditsDialog = false
+                zipLoadError = null
                 zipStatusMessage = if (backupName.isNotBlank()) {
                     "Se guardaron ${session.pendingChanges.size} cambio(s). Respaldo: " + backupName
                 } else {
