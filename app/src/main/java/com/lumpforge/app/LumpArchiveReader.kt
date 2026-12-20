@@ -6,6 +6,8 @@ import java.io.FileInputStream
 import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
+import java.util.zip.CRC32
 
 internal data class LumpArchiveEntry(
     val index: Int,
@@ -15,7 +17,8 @@ internal data class LumpArchiveEntry(
     val offset: Long? = null,
     val compressedSize: Long = -1L,
     val crc32: Long = -1L,
-    val unsafePath: Boolean = false
+    val unsafePath: Boolean = false,
+    val zipDuplicate: Boolean = false
 )
 
 internal data class LumpArchiveDuplicate(
@@ -86,6 +89,7 @@ internal object LumpArchiveReader {
     }
 
     fun readEntry(file: File, entry: LumpArchiveEntry): ByteArray {
+        require(file.isFile && file.canRead()) { "The archive file is unavailable or unreadable." }
         require(!entry.isDirectory) { "The selected archive entry is a directory." }
         require(entry.size in 0L..MAX_SELECTED_ENTRY_BYTES) {
             "The selected entry exceeds the 64 MB preview/read limit."
@@ -104,34 +108,27 @@ internal object LumpArchiveReader {
             }
         }
 
-        ZipInputStream(FileInputStream(file)).use { input ->
-            var index = 0
+        return withZipEntryInput(file, entry) { input ->
+            val output = ByteArrayOutputStream(entry.size.toInt())
+            val crc = CRC32()
+            val buffer = ByteArray(32 * 1024)
+            var total = 0L
             while (true) {
-                val current = input.nextEntry
-                    ?: throw IllegalArgumentException("The selected ZIP entry no longer exists.")
-                if (index == entry.index) {
-                    require(!current.isDirectory) { "The selected ZIP entry is a directory." }
-                    val output = ByteArrayOutputStream(entry.size.toInt())
-                    val buffer = ByteArray(32 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        if (count == 0) continue
-                        total += count.toLong()
-                        require(total <= MAX_SELECTED_ENTRY_BYTES) {
-                            "The selected ZIP entry exceeds the 64 MB preview/read limit."
-                        }
-                        output.write(buffer, 0, count)
-                    }
-                    require(total == entry.size) {
-                        "The selected ZIP entry changed or has an inconsistent size."
-                    }
-                    return output.toByteArray()
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count == 0) continue
+                total += count.toLong()
+                require(total <= MAX_SELECTED_ENTRY_BYTES) {
+                    "The selected ZIP entry exceeds the 64 MB preview/read limit."
                 }
-                index++
-                input.closeEntry()
+                crc.update(buffer, 0, count)
+                output.write(buffer, 0, count)
             }
+            require(total == entry.size) {
+                "The selected ZIP entry changed or has an inconsistent size."
+            }
+            verifyZipEntryCrc(entry, crc.value)
+            output.toByteArray()
         }
     }
 
@@ -162,30 +159,25 @@ internal object LumpArchiveReader {
             }
         }
 
-        ZipInputStream(FileInputStream(file)).use { input ->
-            var index = 0
-            while (true) {
-                val current = input.nextEntry
-                    ?: throw IllegalArgumentException("The selected ZIP entry no longer exists.")
-                if (index == entry.index) {
-                    require(!current.isDirectory) { "The selected ZIP entry is a directory." }
-                    val output = ByteArrayOutputStream(bytesToRead)
-                    val buffer = ByteArray(32 * 1024)
-                    var remaining = bytesToRead
-                    while (remaining > 0) {
-                        val count = input.read(buffer, 0, minOf(buffer.size, remaining))
-                        if (count < 0) {
-                            throw java.io.EOFException("The selected ZIP entry ended unexpectedly.")
-                        }
-                        if (count == 0) continue
-                        output.write(buffer, 0, count)
-                        remaining -= count
-                    }
-                    return output.toByteArray()
+        return withZipEntryInput(file, entry) { input ->
+            val output = ByteArrayOutputStream(bytesToRead)
+            val crc = CRC32()
+            val buffer = ByteArray(32 * 1024)
+            var remaining = bytesToRead
+            while (remaining > 0) {
+                val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                if (count < 0) {
+                    throw java.io.EOFException("The selected ZIP entry ended unexpectedly.")
                 }
-                index++
-                input.closeEntry()
+                if (count == 0) continue
+                output.write(buffer, 0, count)
+                crc.update(buffer, 0, count)
+                remaining -= count
             }
+            if (bytesToRead.toLong() == entry.size) {
+                verifyZipEntryCrc(entry, crc.value)
+            }
+            output.toByteArray()
         }
     }
 
@@ -206,23 +198,75 @@ internal object LumpArchiveReader {
                     copyFileRange(input, out, entry.offset, entry.size)
                 }
             } else {
-                ZipInputStream(FileInputStream(file)).use { input ->
-                    var index = 0
-                    var found = false
-                    while (true) {
-                        val current = input.nextEntry
-                            ?: throw IllegalArgumentException("The selected ZIP entry no longer exists.")
-                        if (index == entry.index) {
-                            require(!current.isDirectory) { "The selected ZIP entry is a directory." }
-                            copyBounded(input, out, MAX_ZIP_ENTRY_BYTES)
-                            found = true
-                            break
-                        }
-                        index++
-                        input.closeEntry()
-                    }
-                    check(found) { "The selected ZIP entry no longer exists." }
+                withZipEntryInput(file, entry) { input ->
+                    copyZipEntryValidated(input, out, entry, MAX_ZIP_ENTRY_BYTES)
                 }
+            }
+        }
+    }
+
+    /**
+     * Opens a ZIP entry directly from its central-directory record.
+     * Duplicate names are intentionally read through ZipInputStream because ZipFile's
+     * name-based lookup cannot reliably distinguish duplicate occurrences on Android.
+     */
+    private fun <T> withZipEntryInput(
+        file: File,
+        entry: LumpArchiveEntry,
+        action: (java.io.InputStream) -> T
+    ): T {
+        if (entry.zipDuplicate) {
+            ZipInputStream(FileInputStream(file)).use { input ->
+                var index = 0
+                while (true) {
+                    val current = input.nextEntry
+                        ?: throw IllegalArgumentException("The selected ZIP entry no longer exists.")
+                    if (index == entry.index) {
+                        require(!current.isDirectory) { "The selected ZIP entry is a directory." }
+                        return action(input)
+                    }
+                    index++
+                    input.closeEntry()
+                }
+            }
+        }
+
+        ZipFile(file).use { archive ->
+            val current = archive.getEntry(entry.name)
+                ?: throw IllegalArgumentException("The selected ZIP entry no longer exists.")
+            require(!current.isDirectory) { "The selected ZIP entry is a directory." }
+            return archive.getInputStream(current).use(action)
+        }
+    }
+
+    private fun copyZipEntryValidated(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        entry: LumpArchiveEntry,
+        maxBytes: Long
+    ) {
+        val buffer = ByteArray(64 * 1024)
+        val crc = CRC32()
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count == 0) continue
+            total += count.toLong()
+            require(total <= maxBytes) { "The selected entry exceeds the safe export limit." }
+            crc.update(buffer, 0, count)
+            output.write(buffer, 0, count)
+        }
+        require(total == entry.size) {
+            "The selected ZIP entry changed or has an inconsistent size."
+        }
+        verifyZipEntryCrc(entry, crc.value)
+    }
+
+    private fun verifyZipEntryCrc(entry: LumpArchiveEntry, actualCrc: Long) {
+        if (entry.crc32 >= 0L) {
+            require(actualCrc == entry.crc32) {
+                "The selected ZIP entry failed its CRC check."
             }
         }
     }
@@ -330,71 +374,81 @@ internal object LumpArchiveReader {
         }
     }
 
+    /**
+     * Builds the PK3 index from ZIP's central directory only. No entry data is inflated
+     * while opening the archive; actual content is decompressed only when selected.
+     */
     private fun readZip(file: File): LumpArchiveIndex {
         val entries = ArrayList<LumpArchiveEntry>()
         val duplicateGroups = LinkedHashMap<String, MutableList<Int>>()
         var expandedTotal = 0L
-        ZipInputStream(FileInputStream(file)).use { input ->
-            while (true) {
-                val current = input.nextEntry ?: break
+
+        ZipFile(file).use { archive ->
+            val enumeration = archive.entries()
+            while (enumeration.hasMoreElements()) {
+                val current = enumeration.nextElement()
                 require(entries.size < MAX_ENTRIES) {
                     "The PK3/ZIP contains more than " + MAX_ENTRIES + " entries; safe indexing was stopped."
                 }
+
                 val index = entries.size
                 val path = current.name
                 val safeName = safeDisplayName(path)
                 val pathSafe = isSafeArchivePath(path)
                 val directory = current.isDirectory
                 val declaredSize = current.size
-                require(declaredSize < 0L || declaredSize <= MAX_ZIP_ENTRY_BYTES) {
-                    "ZIP entry " + safeName + " exceeds the 256 MB per-entry safety limit."
-                }
-
-                var actualSize = 0L
-                if (!directory) {
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        if (count == 0) continue
-                        actualSize += count.toLong()
-                        expandedTotal += count.toLong()
-                        require(actualSize <= MAX_ZIP_ENTRY_BYTES) {
-                            "ZIP entry " + safeName + " exceeds the 256 MB per-entry safety limit."
-                        }
-                        require(expandedTotal <= MAX_ZIP_EXPANDED_BYTES) {
-                            "The PK3/ZIP expands beyond the 8 GB safety limit."
-                        }
-                    }
-                }
                 val compressed = current.compressedSize
-                if (actualSize >= 1024L * 1024L && compressed > 0L) {
-                    require(actualSize.toDouble() / compressed.toDouble() <= MAX_COMPRESSION_RATIO) {
+
+                require(declaredSize >= 0L && declaredSize <= MAX_ZIP_ENTRY_BYTES) {
+                    "ZIP entry " + safeName + " has an invalid size or exceeds the 256 MB per-entry safety limit."
+                }
+                require(declaredSize <= MAX_ZIP_EXPANDED_BYTES - expandedTotal) {
+                    "The PK3/ZIP expands beyond the 8 GB safety limit."
+                }
+                require(directory || compressed >= 0L) {
+                    "ZIP entry " + safeName + " has invalid compression metadata."
+                }
+                if (!directory && declaredSize >= 1024L * 1024L && compressed > 0L) {
+                    require(declaredSize.toDouble() / compressed.toDouble() <= MAX_COMPRESSION_RATIO) {
                         "ZIP entry " + safeName + " has an unsafe compression ratio."
                     }
                 }
 
+                expandedTotal += declaredSize
                 duplicateGroups.getOrPut(normalizeZipPath(path)) { ArrayList() }.add(index)
                 entries += LumpArchiveEntry(
                     index = index,
                     name = path,
-                    size = actualSize,
+                    size = declaredSize,
                     isDirectory = directory,
                     compressedSize = compressed,
                     crc32 = current.crc,
                     unsafePath = !pathSafe
                 )
-                input.closeEntry()
             }
+        }
+
+        val duplicateKeys = duplicateGroups
+            .filterValues { it.size > 1 }
+            .keys
+            .toHashSet()
+        val indexedEntries = entries.map { entry ->
+            entry.copy(zipDuplicate = normalizeZipPath(entry.name) in duplicateKeys)
         }
         return LumpArchiveIndex(
             format = "ZIP",
             archiveType = "PK3/ZIP",
             fileSize = file.length(),
-            entries = entries,
+            entries = indexedEntries,
             duplicates = duplicateGroups.entries
                 .filter { it.value.size > 1 }
-                .map { group -> LumpArchiveDuplicate(group.key, entries[group.value.first()].name, group.value.toList()) },
+                .map { group ->
+                    LumpArchiveDuplicate(
+                        group.key,
+                        indexedEntries[group.value.first()].name,
+                        group.value.toList()
+                    )
+                },
             expandedSize = expandedTotal
         )
     }
