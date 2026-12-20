@@ -456,6 +456,21 @@ object LumpForgeText {
         "La selección supera el límite combinado de 256 MB." to R.string.archive_batch_limit_total,
         "No se pudieron exportar los recursos seleccionados." to R.string.archive_batch_error,
         "No se pudo preparar la exportación múltiple." to R.string.archive_batch_prepare_error,
+        "Modificado" to R.string.archive_edit_modified,
+        "Cambios pendientes: " to R.string.archive_pending_count_prefix,
+        "Ver cambios pendientes" to R.string.archive_view_pending,
+        "Descartar todos los cambios" to R.string.archive_discard_all,
+        "Cambios pendientes" to R.string.archive_pending_title,
+        "Descartar todos" to R.string.archive_discard_all_short,
+        "Descartar" to R.string.archive_discard,
+        "Recurso #" to R.string.archive_resource_number,
+        "La pestaña activa no tiene cambios pendientes." to R.string.archive_active_no_pending,
+        "Esta pestaña tiene cambios pendientes. Guárdalos o descártalos desde el menú lateral antes de cerrarla." to R.string.archive_close_pending_warning,
+        "Se aplicarán " to R.string.archive_save_applies_prefix,
+        " modificaciones en una sola reconstrucción del archivo." to R.string.archive_save_applies_suffix,
+        "Sobrescribir el original crea un único respaldo .bk antes de reemplazarlo." to R.string.archive_single_backup_note,
+        "Copia editada guardada y abierta en una pestaña nueva." to R.string.archive_copy_opened,
+        "Se descartaron todos los cambios pendientes." to R.string.archive_discarded_all,
     )
 
     fun resolve(context: Context, source: String): String {
@@ -503,6 +518,18 @@ object LumpForgeText {
         starts("Reproductor MIDI: ", "MIDI player: ")?.let { return it }
         starts("Vista previa 2D · ", "2D preview · ")?.let { return it }
         starts("Vista previa de ", "Preview of ")?.let { return it }
+        Regex("^(\\\\d+) cambio\\\\(s\\\\) pendiente\\\\(s\\\\)\\\\. Usa «Guardar cambios» en el menú lateral\\\\.$")
+            .matchEntire(source)?.let { return "${it.groupValues[1]} pending change(s). Use “Save changes” in the side drawer." }
+        Regex("^Cambio descartado\\\\. Quedan (\\\\d+) cambio\\\\(s\\\\) pendiente\\\\(s\\\\)\\\\.$")
+            .matchEntire(source)?.let { return "Change discarded. ${it.groupValues[1]} pending change(s) remain." }
+        Regex("^Se descartaron (\\\\d+) cambio\\\\(s\\\\) pendiente\\\\(s\\\\)\\\\.$")
+            .matchEntire(source)?.let { return "Discarded ${it.groupValues[1]} pending change(s)." }
+        Regex("^Se guardaron (\\\\d+) cambio\\\\(s\\\\)\\\\. Respaldo: (.+)$")
+            .matchEntire(source)?.let { return "Saved ${it.groupValues[1]} change(s). Backup: ${it.groupValues[2]}" }
+        Regex("^Se guardaron (\\\\d+) cambio\\\\(s\\\\) en el archivo original\\\\.$")
+            .matchEntire(source)?.let { return "Saved ${it.groupValues[1]} change(s) to the original archive." }
+        Regex("^Sector #(\\\\d+) modificado\\\\. El cambio quedó pendiente de guardar\\\\.$")
+            .matchEntire(source)?.let { return "Sector #${it.groupValues[1]} modified. The change is pending save." }
         starts("Textura elegida: ", "Selected texture: ")?.let { return it }
         starts("Propiedades del sector #", "Sector properties #")?.let { return it }
         starts("Editar sector #", "Edit sector #")?.let { return it }
