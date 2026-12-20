@@ -375,7 +375,8 @@ internal fun ZipArchiveBrowser(
     onReplaceEntry: (LumpArchiveEntry) -> Unit,
     onEditEntry: (LumpArchiveEntry, ArchivePreviewResult) -> Unit,
     onEditImage: (LumpArchiveEntry) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pendingEntryIndices: Set<Int> = emptySet()
 ) {
     var searchQuery by remember(archive, currentPrefix) { mutableStateOf("") }
     var searchWholeArchive by remember(archive, currentPrefix) { mutableStateOf(false) }
@@ -700,6 +701,13 @@ internal fun ZipArchiveBrowser(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (row.unsafePath) MaterialTheme.colorScheme.error
                                     else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (entry != null && entry.index in pendingEntryIndices) {
+                                Text(
+                                    lfText("Modificado"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             if (row.isDirectory) {
