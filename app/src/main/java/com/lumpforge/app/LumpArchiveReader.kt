@@ -322,6 +322,40 @@ internal object LumpArchiveReader {
         override fun close() = Unit
     }
 
+    private fun copyZipEntryValidated(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        entry: LumpArchiveEntry,
+        maxBytes: Long
+    ) {
+        val buffer = ByteArray(64 * 1024)
+        val crc = CRC32()
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count == 0) continue
+            total += count.toLong()
+            require(total <= maxBytes) {
+                "The selected entry exceeds the safe export limit."
+            }
+            crc.update(buffer, 0, count)
+            output.write(buffer, 0, count)
+        }
+        require(total == entry.size) {
+            "The selected ZIP entry changed or has an inconsistent size."
+        }
+        verifyZipEntryCrc(entry, crc.value)
+    }
+
+    private fun verifyZipEntryCrc(entry: LumpArchiveEntry, actualCrc: Long) {
+        if (entry.crc32 >= 0L) {
+            require(actualCrc == entry.crc32) {
+                "The selected ZIP entry failed its CRC check."
+            }
+        }
+    }
+
     private data class ZipEndDirectory(
         val entryCount: Long,
         val centralDirectorySize: Long,
