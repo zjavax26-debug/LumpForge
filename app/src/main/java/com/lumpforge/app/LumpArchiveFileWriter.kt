@@ -20,6 +20,13 @@ import java.util.zip.ZipInputStream
  * Disk-backed WAD/PK3 rebuild used by Large-file reading mode.
  * The source archive is never modified during the rebuild.
  */
+internal data class LumpArchiveReplacement(
+    val entryIndex: Int,
+    val entryName: String,
+    val replacementBytes: ByteArray,
+    val removeDuplicateSiblings: Boolean = false
+)
+
 internal object LumpArchiveFileWriter {
     private const val BUFFER_SIZE = 64 * 1024
     private const val MAX_METADATA_ENTRIES = 100_000L
@@ -31,24 +38,51 @@ internal object LumpArchiveFileWriter {
         replacementBytes: ByteArray,
         replacementEntryName: String? = null,
         preserveDuplicates: Boolean = true
+    ) = rewriteToFile(
+        source,
+        output,
+        listOf(
+            LumpArchiveReplacement(
+                entryIndex = targetEntryIndex,
+                entryName = replacementEntryName.orEmpty(),
+                replacementBytes = replacementBytes,
+                removeDuplicateSiblings = !preserveDuplicates
+            )
+        )
+    )
+
+    /**
+     * Rebuilds an archive once with every queued replacement. A duplicate group is
+     * collapsed only when a queued replacement requests it; all explicitly edited
+     * occurrences in that same group remain in the output.
+     */
+    fun rewriteToFile(
+        source: File,
+        output: File,
+        replacements: List<LumpArchiveReplacement>
     ) {
         require(source.isFile && source.canRead()) { "The source archive cannot be read." }
         require(source.absoluteFile != output.absoluteFile) { "The output must not be the source archive." }
-        require(targetEntryIndex >= 0) { "Invalid archive entry index." }
         require(output.parentFile?.isDirectory == true) { "The output directory is unavailable." }
+        require(replacements.isNotEmpty()) { "There are no archive changes to write." }
+        require(replacements.map { it.entryIndex }.distinct().size == replacements.size) {
+            "An archive entry has more than one pending replacement."
+        }
+        replacements.forEach { replacement ->
+            require(replacement.entryIndex >= 0) { "Invalid archive entry index." }
+            require(replacement.replacementBytes.isNotEmpty()) { "A replacement resource cannot be empty." }
+        }
+
         when {
-            LumpArchiveReader.isWad(source) ->
-                rewriteWad(source, output, targetEntryIndex, replacementBytes, preserveDuplicates)
-            LumpArchiveReader.isZip(source) ->
-                rewriteZip(source, output, targetEntryIndex, replacementBytes, replacementEntryName, preserveDuplicates)
+            LumpArchiveReader.isWad(source) -> rewriteWad(source, output, replacements)
+            LumpArchiveReader.isZip(source) -> rewriteZip(source, output, replacements)
             else -> throw IllegalArgumentException("The source is not a supported WAD or PK3/ZIP archive.")
         }
     }
 
     /**
-     * Builds a sibling temporary archive and validates it before touching the source.
-     * With backup enabled, the original is renamed to .bk and kept. Without backup,
-     * the validated temporary file atomically replaces the original directly.
+     * Creates one validated sibling archive, then atomically installs it with a
+     * single backup of the original regardless of how many lumps were edited.
      */
     fun overwriteSafely(
         source: File,
@@ -56,6 +90,23 @@ internal object LumpArchiveFileWriter {
         replacementBytes: ByteArray,
         replacementEntryName: String? = null,
         preserveDuplicates: Boolean = true,
+        createBackup: Boolean = true
+    ): File? = overwriteSafely(
+        source,
+        listOf(
+            LumpArchiveReplacement(
+                targetEntryIndex,
+                replacementEntryName.orEmpty(),
+                replacementBytes,
+                removeDuplicateSiblings = !preserveDuplicates
+            )
+        ),
+        createBackup
+    )
+
+    fun overwriteSafely(
+        source: File,
+        replacements: List<LumpArchiveReplacement>,
         createBackup: Boolean = true
     ): File? {
         val parent = source.absoluteFile.parentFile
@@ -66,10 +117,7 @@ internal object LumpArchiveFileWriter {
 
         val temp = File.createTempFile(".lumpforge-rebuild-", ".tmp", parent)
         try {
-            rewriteToFile(
-                source, temp, targetEntryIndex, replacementBytes,
-                replacementEntryName, preserveDuplicates
-            )
+            rewriteToFile(source, temp, replacements)
             LumpArchiveReader.read(temp)
             return installValidatedReplacement(temp, source, createBackup)
         } finally {
@@ -235,9 +283,7 @@ internal object LumpArchiveFileWriter {
     private fun rewriteWad(
         source: File,
         output: File,
-        targetIndex: Int,
-        replacement: ByteArray,
-        preserveDuplicates: Boolean
+        replacements: List<LumpArchiveReplacement>
     ) {
         RandomAccessFile(source, "r").use { input ->
             val sourceLength = input.length()
@@ -249,7 +295,8 @@ internal object LumpArchiveFileWriter {
             require(lumpCount in 0L..MAX_METADATA_ENTRIES) {
                 "The WAD directory is too large to rebuild safely."
             }
-            require(directoryOffset >= 12L && directoryOffset + lumpCount * 16L <= sourceLength) {
+            require(directoryOffset >= 12L && directoryOffset <= sourceLength &&
+                lumpCount * 16L <= sourceLength - directoryOffset) {
                 "The WAD directory is outside the source file."
             }
 
@@ -265,25 +312,41 @@ internal object LumpArchiveFileWriter {
                 }
                 entries.add(WadEntry(index, offset, size, name, rawName))
             }
-            require(targetIndex in entries.indices) { "The selected WAD lump no longer exists." }
+
+            val replacementsByIndex = replacements.associateBy { it.entryIndex }
+            require(replacementsByIndex.keys.all { it in entries.indices }) {
+                "A selected WAD lump no longer exists."
+            }
+
+            val duplicateGroups = LinkedHashMap<String, MutableList<Int>>()
+            var currentMapMarker: String? = null
+            entries.forEach { entry ->
+                val isMapMarker = LumpArchiveReader.isWadMapMarker(entry.name, entry.size)
+                if (LumpArchiveReader.isWadNamespaceMarker(entry.name)) {
+                    currentMapMarker = null
+                } else {
+                    val key = LumpArchiveReader.wadDuplicateKey(entry.name, currentMapMarker, isMapMarker)
+                    if (key != null) duplicateGroups.getOrPut(key) { ArrayList() }.add(entry.index)
+                    if (isMapMarker) currentMapMarker = entry.name.uppercase(Locale.ROOT)
+                }
+            }
 
             val keep = BooleanArray(entries.size) { true }
-            if (!preserveDuplicates) {
-                val duplicateGroups = LinkedHashMap<String, MutableList<Int>>()
-                var currentMapMarker: String? = null
-                entries.forEach { entry ->
-                    val mapMarkerEntry = LumpArchiveReader.isWadMapMarker(entry.name, entry.size)
-                    if (LumpArchiveReader.isWadNamespaceMarker(entry.name)) {
-                        currentMapMarker = null
-                    } else {
-                        val key = LumpArchiveReader.wadDuplicateKey(entry.name, currentMapMarker, mapMarkerEntry)
-                        if (key != null) duplicateGroups.getOrPut(key) { ArrayList() }.add(entry.index)
-                        if (mapMarkerEntry) currentMapMarker = entry.name.uppercase(Locale.ROOT)
+            val explicitlyEditedIndices = replacementsByIndex.keys
+            replacements.filter { it.removeDuplicateSiblings }.forEach { replacement ->
+                val entry = entries[replacement.entryIndex]
+                val isMapMarker = LumpArchiveReader.isWadMapMarker(entry.name, entry.size)
+                var marker: String? = null
+                for (candidate in entries.take(entry.index)) {
+                    if (LumpArchiveReader.isWadNamespaceMarker(candidate.name)) marker = null
+                    else if (LumpArchiveReader.isWadMapMarker(candidate.name, candidate.size)) {
+                        marker = candidate.name.uppercase(Locale.ROOT)
                     }
                 }
-                duplicateGroups.values.filter { it.size > 1 }.forEach { group ->
-                    group.forEach { keep[it] = false }
-                    keep[if (targetIndex in group) targetIndex else group.first()] = true
+                val key = LumpArchiveReader.wadDuplicateKey(entry.name, marker, isMapMarker)
+                val group = key?.let { duplicateGroups[it] }
+                if (group != null && group.size > 1) {
+                    group.filterNot { it in explicitlyEditedIndices }.forEach { keep[it] = false }
                 }
             }
 
@@ -297,13 +360,14 @@ internal object LumpArchiveFileWriter {
                 entries.forEach { entry ->
                     if (!keep[entry.index]) return@forEach
                     val newOffset = destination.filePointer
-                    if (entry.index == targetIndex) {
-                        destination.write(replacement)
+                    val replacement = replacementsByIndex[entry.index]
+                    if (replacement != null) {
+                        destination.write(replacement.replacementBytes)
                     } else if (entry.size > 0L) {
                         input.seek(entry.offset)
                         copyRange(input, destination, entry.size)
                     }
-                    val newSize = if (entry.index == targetIndex) replacement.size.toLong() else entry.size
+                    val newSize = replacement?.replacementBytes?.size?.toLong() ?: entry.size
                     require(newOffset <= 0xFFFF_FFFFL && newSize <= 0xFFFF_FFFFL) {
                         "The rebuilt WAD exceeds the format's 32-bit offset/size range."
                     }
@@ -361,39 +425,36 @@ internal object LumpArchiveFileWriter {
     private fun rewriteZip(
         source: File,
         output: File,
-        targetIndex: Int,
-        replacement: ByteArray,
-        requestedReplacementName: String?,
-        preserveDuplicates: Boolean
+        replacements: List<LumpArchiveReplacement>
     ) {
-        val names = ArrayList<String>()
-        ZipInputStream(FileInputStream(source)).use { input ->
-            while (true) {
-                val entry = input.nextEntry ?: break
-                names.add(entry.name)
-                require(names.size.toLong() <= MAX_METADATA_ENTRIES) {
-                    "The PK3/ZIP has too many entries to rebuild safely."
-                }
-                input.closeEntry()
+        val sourceIndex = LumpArchiveReader.read(source)
+        require(sourceIndex.archiveType == "PK3/ZIP") {
+            "The source is not a PK3/ZIP archive."
+        }
+        val entries = sourceIndex.entries
+        val replacementsByIndex = replacements.associateBy { it.entryIndex }
+        require(replacementsByIndex.keys.all { it in entries.indices }) {
+            "A selected PK3/ZIP entry no longer exists."
+        }
+        replacements.forEach { replacement ->
+            require(!entries[replacement.entryIndex].isDirectory) {
+                "A directory cannot be replaced as a file."
             }
         }
-        require(targetIndex in names.indices) { "The selected PK3/ZIP entry no longer exists." }
 
-        val keep = BooleanArray(names.size) { true }
-        if (!preserveDuplicates) {
-            names.indices
-                .groupBy { normalizePath(names[it]) }
-                .values.filter { it.size > 1 }
-                .forEach { group ->
-                    group.forEach { keep[it] = false }
-                    keep[if (targetIndex in group) targetIndex else group.first()] = true
-                }
+        val duplicateGroupByIndex = HashMap<Int, List<Int>>()
+        sourceIndex.duplicates.forEach { group ->
+            group.entryIndices.forEach { index -> duplicateGroupByIndex[index] = group.entryIndices }
         }
-        val outputName = requestedReplacementName?.let {
-            uniqueReplacementName(it, names, keep, targetIndex)
-        } ?: names[targetIndex]
+        val keep = BooleanArray(entries.size) { true }
+        val explicitlyEditedIndices = replacementsByIndex.keys
+        replacements.filter { it.removeDuplicateSiblings }.forEach { replacement ->
+            duplicateGroupByIndex[replacement.entryIndex]
+                ?.filterNot { it in explicitlyEditedIndices }
+                ?.forEach { keep[it] = false }
+        }
 
-        val records = ArrayList<ZipOutputRecord>(names.size)
+        val records = ArrayList<ZipOutputRecord>(entries.size)
         val fileOutput = FileOutputStream(output)
         val zipOutput = CountingOutputStream(BufferedOutputStream(fileOutput, BUFFER_SIZE))
         try {
@@ -402,17 +463,27 @@ internal object LumpArchiveFileWriter {
                 while (true) {
                     val sourceEntry = input.nextEntry ?: break
                     val currentIndex = index++
+                    require(currentIndex < entries.size) {
+                        "The source PK3/ZIP changed while it was being rebuilt."
+                    }
+                    require(sourceEntry.name == entries[currentIndex].name) {
+                        "The source PK3/ZIP entry order changed while it was being rebuilt."
+                    }
                     if (!keep[currentIndex]) {
                         input.closeEntry()
                         continue
                     }
-                    if (currentIndex == targetIndex) {
+
+                    val replacement = replacementsByIndex[currentIndex]
+                    if (replacement != null) {
                         require(!sourceEntry.isDirectory) {
-                            "The selected PK3/ZIP entry is a directory."
+                            "A directory cannot be replaced as a file."
                         }
                     }
 
-                    val entryName = if (currentIndex == targetIndex) outputName else sourceEntry.name
+                    val entryName = replacement?.entryName
+                        ?.takeIf { it.isNotBlank() }
+                        ?: sourceEntry.name
                     val nameBytes = entryName.toByteArray(Charsets.UTF_8)
                     val commentBytes = sourceEntry.comment?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
                     require(nameBytes.size <= 0xFFFF) { "A ZIP entry path is too long to rebuild." }
@@ -433,9 +504,9 @@ internal object LumpArchiveFileWriter {
                             ).use { compressed ->
                                 when {
                                     sourceEntry.isDirectory -> drainEntry(input)
-                                    currentIndex == targetIndex -> {
+                                    replacement != null -> {
                                         drainEntry(input)
-                                        ByteArrayInputStream(replacement).use { replacementInput ->
+                                        ByteArrayInputStream(replacement.replacementBytes).use { replacementInput ->
                                             uncompressedSize = compressZipEntryData(
                                                 replacementInput, compressed, crc
                                             )
@@ -473,7 +544,9 @@ internal object LumpArchiveFileWriter {
                         compressedTemp.delete()
                     }
                 }
-                require(index == names.size) { "The source PK3/ZIP changed during rebuilding." }
+                require(index == entries.size) {
+                    "The source PK3/ZIP changed while it was being rebuilt."
+                }
             }
 
             val centralDirectoryOffset = zipOutput.count
