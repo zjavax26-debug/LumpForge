@@ -4576,7 +4576,7 @@ private fun readWadBytes(
     offset: Long,
     length: Int
 ): ByteArray {
-    require(offset >= 0 && length >= 0 && offset + length <= wad.size) {
+    require(offset >= 0 && length >= 0 && offset <= wad.size && length.toLong() <= wad.size - offset) {
         "El recurso está fuera de los límites del WAD."
     }
     wad.directFile?.let { direct ->
@@ -4590,6 +4590,33 @@ private fun readWadBytes(
             return bytes
         }
     }
+
+    // SAF providers that expose a seekable file descriptor can be read without
+    // reopening the document and skipping through all preceding WAD bytes.
+    val seekableRead = runCatching {
+        val descriptor = context.contentResolver.openFileDescriptor(wad.document.uri, "r")
+            ?: return@runCatching null
+        descriptor.use { parcel ->
+            android.system.Os.lseek(
+                parcel.fileDescriptor,
+                offset,
+                android.system.OsConstants.SEEK_SET
+            )
+            val stream = java.io.FileInputStream(parcel.fileDescriptor)
+            val bytes = ByteArray(length)
+            var read = 0
+            while (read < length) {
+                val count = stream.read(bytes, read, length - read)
+                if (count < 0) throw java.io.EOFException("Recurso WAD incompleto.")
+                if (count == 0) continue
+                read += count
+            }
+            bytes
+        }
+    }.getOrNull()
+    if (seekableRead != null) return seekableRead
+
+    // Fallback for document providers backed by pipes or non-seekable descriptors.
     val input = context.contentResolver.openInputStream(wad.document.uri)
         ?: throw IllegalStateException("Android no pudo abrir el WAD.")
     input.use { stream ->
