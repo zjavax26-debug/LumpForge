@@ -1609,7 +1609,6 @@ private fun LumpForgeApp(
         pendingZipOriginalFile = zipImageEditorOriginalFile
         pendingZipOriginalDocument = zipImageEditorOriginalDocument
         pendingZipReplacementBytes = replacement
-        pendingZipReplacementOffset = null
         val hasDuplicates = zipImageEditorHasDuplicates
         closeArchiveImageEditor()
         if (hasDuplicates) {
@@ -1654,7 +1653,6 @@ private fun LumpForgeApp(
             pendingZipOriginalFile = if (isWadArchive) openedWad?.directFile else openedZip?.directFile
             pendingZipOriginalDocument = if (isWadArchive) openedWad?.document else openedZip?.document
             pendingZipReplacementBytes = replacement
-            pendingZipReplacementOffset = null
             showZipTextEditor = false
 
             val activeIndex = if (isWadArchive) wadArchiveIndex else zipArchive
