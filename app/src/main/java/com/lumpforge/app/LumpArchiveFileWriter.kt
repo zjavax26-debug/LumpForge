@@ -722,7 +722,12 @@ internal object LumpArchiveFileWriter {
 
     private fun writeZipLocalHeader(output: OutputStream, record: ZipOutputRecord) {
         writeZipU32(output, 0x04034b50L)
-        writeZipU16(output, record.localVersionNeeded.coerceAtLeast(10))
+        val localVersion = if (needsZip64Size(record.uncompressedSize, record.compressedSize)) {
+            maxOf(record.localVersionNeeded, 45)
+        } else {
+            record.localVersionNeeded.coerceAtLeast(10)
+        }
+        writeZipU16(output, localVersion)
         writeZipU16(output, record.flags)
         writeZipU16(output, record.method)
         writeZipU16(output, record.dosTime)
