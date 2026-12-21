@@ -520,7 +520,6 @@ private fun LumpForgeApp(
         activeWorkspaceTabId = id
         zipLoadError = null
         zipStatusMessage = null
-        selectedEntry = null
         selectedArchiveEntry = null
         selectedArchiveEntryIndices = emptySet()
         zipFolderPrefix = ""
@@ -2401,6 +2400,29 @@ private fun LumpForgeApp(
     }
 
     val activePendingArchiveSession = pendingArchiveEditsByTab[activeWorkspaceTabId]
+    BackHandler(
+        enabled = hasAllFilesAccess &&
+            !showLargeAccessDialog &&
+            !showAppSettings &&
+            !showAudioSettings &&
+            !showLanguageDialog &&
+            !showZipTextEditor &&
+            !showZipImageEditor &&
+            !showZipDuplicateDialog &&
+            !showZipSaveDialog &&
+            !showZipOverwriteDialog &&
+            !showPendingEditsDialog &&
+            !showDiscardPendingDialog &&
+            !showExitConfirmation
+    ) {
+        when {
+            drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
+            topMenuExpanded -> topMenuExpanded = false
+            activeWorkspaceTabId != "home" -> returnToHomeTab()
+            largeCurrentFolder != null -> largeCurrentFolder = parentLargeFolder(context, largeCurrentFolder)
+            else -> showExitConfirmation = true
+        }
+    }
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -2482,15 +2504,22 @@ private fun LumpForgeApp(
         topBar = {
             Column {
                 TopAppBar(
+                    modifier = Modifier.height(48.dp),
                     title = {},
                     navigationIcon = {
-                        IconButton(onClick = { coroutineScope.launch { drawerState.open() } }) {
+                        IconButton(
+                            modifier = Modifier.size(40.dp),
+                            onClick = { coroutineScope.launch { drawerState.open() } }
+                        ) {
                             WorkspaceGlyph("menu")
                         }
                     },
                     actions = {
                         Box {
-                            IconButton(onClick = { topMenuExpanded = true }) {
+                            IconButton(
+                                modifier = Modifier.size(40.dp),
+                                onClick = { topMenuExpanded = true }
+                            ) {
                                 WorkspaceGlyph("more")
                             }
                             DropdownMenu(
@@ -4594,6 +4623,24 @@ private fun isSupportedArchiveFile(file: File): Boolean =
     file.extension.lowercase(Locale.ROOT) in setOf("wad", "pk3", "zip")
 
 @Suppress("DEPRECATION")
+private fun parentLargeFolder(context: Context, current: File?): File? {
+    if (current == null) return null
+    val currentPath = runCatching { current.canonicalFile }.getOrElse { current.absoluteFile }
+    val root = getLargeStorageRoots(context).firstOrNull { candidate ->
+        val rootPath = runCatching { candidate.canonicalFile }.getOrElse { candidate.absoluteFile }
+        currentPath.path == rootPath.path ||
+            currentPath.path.startsWith(rootPath.path.trimEnd(File.separatorChar) + File.separator)
+    } ?: return null
+    val rootPath = runCatching { root.canonicalFile }.getOrElse { root.absoluteFile }
+    if (currentPath.path == rootPath.path) return null
+    val parent = currentPath.parentFile ?: return null
+    val parentPath = runCatching { parent.canonicalFile }.getOrElse { parent.absoluteFile }
+    return parent.takeIf {
+        parentPath.path == rootPath.path ||
+            parentPath.path.startsWith(rootPath.path.trimEnd(File.separatorChar) + File.separator)
+    }
+}
+
 private fun getLargeStorageRoots(context: Context): List<File> {
     val roots = LinkedHashMap<String, File>()
     val primary = Environment.getExternalStorageDirectory()
