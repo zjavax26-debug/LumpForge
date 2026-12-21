@@ -71,7 +71,11 @@ internal fun ArchiveImageEditorDialog(
     entryName: String,
     bitmap: Bitmap,
     onDismiss: () -> Unit,
-    onSave: (ByteArray) -> Unit
+    onSave: (ByteArray) -> Unit,
+    saveFormat: String = "PNG",
+    palette: ByteArray? = null,
+    leftOffset: Int = 0,
+    topOffset: Int = 0
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     var renderedBitmap by remember(bitmap) {
@@ -1090,7 +1094,18 @@ internal fun ArchiveImageEditorDialog(
                             coroutineScope.launch {
                                 try {
                                     val encoded = withContext(Dispatchers.Default) {
-                                        ArchiveImageEditor.encodePng(bitmapToSave)
+                                        if (saveFormat == "DOOM_PATCH") {
+                                            ArchiveImageEditor.encodeDoomPatch(
+                                                bitmap = bitmapToSave,
+                                                palette = requireNotNull(palette) {
+                                                    "El Doom Patch necesita una paleta PLAYPAL para guardarse."
+                                                },
+                                                leftOffset = leftOffset,
+                                                topOffset = topOffset
+                                            )
+                                        } else {
+                                            ArchiveImageEditor.encodePng(bitmapToSave)
+                                        }
                                     }
                                     onSave(encoded)
                                 } catch (error: Exception) {
@@ -1103,7 +1118,7 @@ internal fun ArchiveImageEditorDialog(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(lfText(if (operationInProgress) "Guardando PNG…" else "Guardar PNG"))
+                        Text(lfText(if (operationInProgress) "Guardando imagen…" else if (saveFormat == "DOOM_PATCH") "Guardar Doom Patch" else "Guardar PNG"))
                     }
                 }
             }
