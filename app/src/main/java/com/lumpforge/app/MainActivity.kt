@@ -2937,6 +2937,7 @@ private fun LumpForgeApp(
 
         }
     }
+        }
     }
 
     if (showAppSettings) {
