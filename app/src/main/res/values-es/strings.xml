@@ -237,11 +237,7 @@
     <string name="system" formatted="false">Sistema</string>
     <string name="dark" formatted="false">Oscuro</string>
     <string name="light" formatted="false">Claro</string>
-    <string name="large_file_mode" formatted="false">Modo archivos grandes</string>
-    <string name="large_file_mode_info" formatted="false">Permite navegar los almacenamientos del teléfono y abrir WAD, PK3 y ZIP directamente desde su ubicación original.</string>
     <string name="all_files_access_title" formatted="false">Acceso a todos los archivos</string>
-    <string name="all_files_access_message" formatted="false">Android necesita que autorices a LumpForge a administrar todos los archivos para activar el modo archivos grandes. El modo normal seguirá usando únicamente la carpeta que selecciones.</string>
-    <string name="continue_action" formatted="false">Continuar</string>
     <string name="storage_locations" formatted="false">Almacenamientos</string>
     <string name="parent_folder" formatted="false">Subir nivel</string>
     <string name="no_archives_found" formatted="false">No hay archivos WAD, PK3 o ZIP en esta carpeta.</string>
@@ -282,7 +278,6 @@
     <string name="export_lump" formatted="false">Exportar lump</string>
     <string name="replace_lump" formatted="false">Reemplazar lump</string>
     <string name="archive_wad_overwrite_note" formatted="false">Al sobrescribir un WAD, LumpForge conserva los demás lumps, su orden y los duplicados que decidas mantener.</string>
-    <string name="archive_saf_backup_note" formatted="false">En modo normal, primero se crea una copia .bk junto al archivo. Si la escritura falla, LumpForge intenta restaurar el original.</string>
     <string name="archive_preview" formatted="false">Vista previa</string>
     <string name="archive_preview_select" formatted="false">Selecciona una imagen o un archivo de texto compatible.</string>
     <string name="archive_preview_unavailable" formatted="false">Vista previa no disponible para este tipo de archivo todavía.</string>
@@ -426,4 +421,16 @@
     <string name="archive_single_backup_note" formatted="false">Sobrescribir el original crea un único respaldo .bk antes de reemplazarlo.</string>
     <string name="archive_copy_opened" formatted="false">Copia editada guardada y abierta en una pestaña nueva.</string>
     <string name="archive_discarded_all" formatted="false">Se descartaron todos los cambios pendientes.</string>
+    <string name="permission_required" formatted="false">Permiso necesario</string>
+    <string name="grant_all_files_access" formatted="false">Conceder acceso</string>
+    <string name="manage_access" formatted="false">Administrar</string>
+    <string name="access_granted" formatted="false">Permiso concedido</string>
+    <string name="exit_app" formatted="false">Salir de LumpForge</string>
+    <string name="exit_confirmation" formatted="false">¿Quieres cerrar la aplicación?</string>
+    <string name="exit" formatted="false">Salir</string>
+    <string name="doom_patch_palette_required" formatted="false">El Doom Patch necesita una paleta PLAYPAL del WAD o IWAD para editarse.</string>
+    <string name="edit_image_doom_patch" formatted="false">Editar imagen / Doom Patch</string>
+    <string name="save_doom_patch" formatted="false">Guardar Doom Patch</string>
+    <string name="saving_image" formatted="false">Guardando imagen…</string>
+    <string name="doom_patch_invalid" formatted="false">El recurso no es un PNG válido ni un Doom Patch compatible.</string>
 </resources>
