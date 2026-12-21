@@ -1021,6 +1021,7 @@ internal object LumpArchiveReader {
                 val nameBytes = ByteArray(nameLength).also { input.readFully(it) }
                 val extra = ByteArray(extraLength).also { input.readFully(it) }
                 val comment = ByteArray(commentLength).also { input.readFully(it) }
+                val nextCentralEntryPosition = input.filePointer
 
                 val zip64 = readZip64Extra(
                     extra,
@@ -1082,6 +1083,9 @@ internal object LumpArchiveReader {
                     compressedSize <= input.length() - localHeader.dataOffset) {
                     "The compressed ZIP entry points outside the archive."
                 }
+                // Local-header inspection seeks away from the central directory. Restore
+                // the cursor so the next entry is parsed from its central record.
+                input.seek(nextCentralEntryPosition)
 
                 val encoding = zipNameCharset(flags)
                 val name = String(nameBytes, encoding)
