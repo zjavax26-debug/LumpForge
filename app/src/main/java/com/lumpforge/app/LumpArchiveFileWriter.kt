@@ -487,8 +487,10 @@ internal object LumpArchiveFileWriter {
                         "A ZIP entry comment is too long to rebuild."
                     }
 
-                    val flags = (entry.zipGeneralPurposeFlags and 0x0008.inv()) or
-                        if (renamed) 0x0800 else 0
+                    val flags = (
+                        entry.zipGeneralPurposeFlags and 0x0008.inv() and
+                            if (replacement != null) 0x0006.inv() else -1
+                        ) or if (renamed) 0x0800 else 0
                     val localExtraBase = filterZipExtraFields(
                         entry.zipLocalExtra,
                         removeUnicodePath = renamed
@@ -542,14 +544,7 @@ internal object LumpArchiveFileWriter {
                             compressedSize = compressedSize,
                             localHeaderOffset = 0L
                         )
-                        centralExtra = mergeZip64Extra(
-                            centralExtraBase,
-                            includeSizes = needsZip64Size(uncompressedSize, compressedSize),
-                            includeOffset = false,
-                            uncompressedSize = uncompressedSize,
-                            compressedSize = compressedSize,
-                            localHeaderOffset = 0L
-                        )
+                        centralExtra = centralExtraBase
                     } else {
                         compressedTemp = null
                         method = entry.zipCompressionMethod
