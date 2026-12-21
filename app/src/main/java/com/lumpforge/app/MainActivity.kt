@@ -507,6 +507,43 @@ private fun LumpForgeApp(
         }
     }
 
+    fun zipSourceKey(entry: BrowserEntry): String =
+        entry.directFile?.let {
+            it.absolutePath + "|" + it.length() + "|" + it.lastModified()
+        } ?: (
+            entry.document.uri.toString() + "|" +
+                entry.document.length() + "|" + entry.document.lastModified()
+            )
+
+    fun restoreOrPrepareZipTab(tab: WorkspaceTab) {
+        if (tab.format != "PK3/ZIP") {
+            zipArchive = null
+            zipBackingFile = null
+            zipOwnedCacheFile = null
+            isLoadingZip = false
+            return
+        }
+        val sourceKey = zipSourceKey(tab.entry)
+        val cached = zipArchivesByTab[tab.id]
+        if (cached != null &&
+            cached.sourceKey == sourceKey &&
+            cached.backingFile.isFile &&
+            cached.backingFile.canRead()
+        ) {
+            zipBackingFile = cached.backingFile
+            zipOwnedCacheFile = cached.ownedCacheFile
+            zipArchive = cached.index
+            isLoadingZip = false
+            zipLoadError = null
+        } else {
+            zipBackingFile = null
+            zipOwnedCacheFile = null
+            zipArchive = null
+            isLoadingZip = true
+            zipLoadError = null
+        }
+    }
+
     fun returnToHomeTab() {
         activeWorkspaceTabId = "home"
         openedWad = null
@@ -538,6 +575,7 @@ private fun LumpForgeApp(
         activeWorkspaceTabId = id
         zipLoadError = null
         zipStatusMessage = null
+        restoreOrPrepareZipTab(tab)
         selectedArchiveEntry = null
         selectedArchiveEntryIndices = emptySet()
         zipFolderPrefix = ""
@@ -559,6 +597,7 @@ private fun LumpForgeApp(
         activeWorkspaceTabId = tabId
         zipLoadError = null
         zipStatusMessage = null
+        restoreOrPrepareZipTab(tab)
         selectedArchiveEntry = null
         selectedArchiveEntryIndices = emptySet()
         zipFolderPrefix = ""
@@ -878,12 +917,7 @@ private fun LumpForgeApp(
             return@LaunchedEffect
         }
 
-        val sourceKey = source.directFile?.let {
-            it.absolutePath + "|" + it.length() + "|" + it.lastModified()
-        } ?: (
-            source.document.uri.toString() + "|" +
-                source.document.length() + "|" + source.document.lastModified()
-            )
+        val sourceKey = zipSourceKey(source)
         val cached = zipArchivesByTab[activeWorkspaceTabId]
         if (cached != null &&
             cached.sourceKey == sourceKey &&
