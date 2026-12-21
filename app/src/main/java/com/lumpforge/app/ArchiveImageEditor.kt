@@ -452,6 +452,13 @@ internal data class ImageViewportTransform(
  * very large bitmaps instead of silently downscaling them, so saved sprites
  * retain their original pixel dimensions and alpha channel.
  */
+internal data class ArchiveImageDocument(
+    val bitmap: Bitmap,
+    val format: String,
+    val leftOffset: Int = 0,
+    val topOffset: Int = 0
+)
+
 internal object ArchiveImageEditor {
     const val MAX_IMAGE_BYTES = 64L * 1024L * 1024L
     const val MAX_IMAGE_DIMENSION = 4096
@@ -472,22 +479,47 @@ internal object ArchiveImageEditor {
         bytes.size >= pngSignature.size &&
             pngSignature.indices.all { bytes[it] == pngSignature[it] }
 
-    fun load(source: File, entry: LumpArchiveEntry): Bitmap {
-        require(isSupportedPngName(entry.name)) {
-            "La edición directa de imágenes está disponible para archivos PNG."
-        }
+    fun load(source: File, entry: LumpArchiveEntry): Bitmap =
+        loadDocument(source, entry, palette = null).bitmap
+
+    fun loadDocument(
+        source: File,
+        entry: LumpArchiveEntry,
+        palette: ByteArray?
+    ): ArchiveImageDocument {
         require(!entry.isDirectory && !entry.unsafePath) {
             "No se puede editar una carpeta ni una ruta insegura."
         }
         require(entry.size in 1L..MAX_IMAGE_BYTES) {
-            "El PNG supera el límite de 64 MB para edición."
+            "El recurso supera el límite de 64 MB para edición."
         }
-
         val bytes = LumpArchiveReader.readEntry(source, entry)
-        require(hasPngSignature(bytes)) {
-            "El recurso tiene extensión PNG, pero su contenido no es un PNG válido."
+        if (hasPngSignature(bytes)) {
+            val bitmap = decodePng(bytes)
+            return ArchiveImageDocument(bitmap, "PNG")
         }
 
+        require(palette != null && palette.size >= 768) {
+            "El Doom Patch necesita una paleta PLAYPAL del WAD o IWAD para editarse."
+        }
+        val decoded = WadGraphicDecoder.decodePatch(bytes, palette)
+            ?: throw IllegalArgumentException(
+                "El recurso no es un PNG válido ni un Doom Patch compatible."
+            )
+        require(
+            decoded.width <= MAX_IMAGE_DIMENSION &&
+                decoded.height <= MAX_IMAGE_DIMENSION &&
+                decoded.width.toLong() * decoded.height.toLong() <= MAX_IMAGE_PIXELS
+        ) {
+            decoded.recycle()
+            "El Doom Patch supera el límite de edición de 4096 px por lado y 16 megapíxeles."
+        }
+        val left = readSigned16(bytes, 4)
+        val top = readSigned16(bytes, 6)
+        return ArchiveImageDocument(decoded, "DOOM_PATCH", left, top)
+    }
+
+    private fun decodePng(bytes: ByteArray): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) {
@@ -500,7 +532,6 @@ internal object ArchiveImageEditor {
         ) {
             "La imagen supera el límite de edición de 4096 px por lado y 16 megapíxeles."
         }
-
         val decoded = BitmapFactory.decodeByteArray(
             bytes,
             0,
@@ -511,13 +542,19 @@ internal object ArchiveImageEditor {
                 inMutable = false
             }
         ) ?: throw IllegalArgumentException("Android no pudo decodificar el PNG original.")
-
         return try {
             decoded.copy(Bitmap.Config.ARGB_8888, true)
                 ?: throw IllegalStateException("No hay memoria suficiente para preparar la imagen.")
         } finally {
             decoded.recycle()
         }
+    }
+
+    private fun readSigned16(bytes: ByteArray, offset: Int): Int {
+        if (offset < 0 || offset + 1 >= bytes.size) return 0
+        val value = (bytes[offset].toInt() and 0xFF) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+        return if (value and 0x8000 != 0) value - 0x10000 else value
     }
 
     /**
@@ -813,6 +850,161 @@ internal object ArchiveImageEditor {
             output.recycle()
             throw error
         }
+    }
+
+    fun encodeDoomPatch(
+        bitmap: Bitmap,
+        palette: ByteArray,
+        leftOffset: Int = 0,
+        topOffset: Int = 0
+    ): ByteArray {
+        require(!bitmap.isRecycled && bitmap.width in 1..2048 && bitmap.height in 1..2048) {
+            "El Doom Patch debe medir entre 1 y 2048 píxeles por lado."
+        }
+        require(bitmap.width.toLong() * bitmap.height.toLong() <= MAX_IMAGE_PIXELS) {
+            "El Doom Patch supera el límite seguro de píxeles."
+        }
+        require(palette.size >= 768) { "La paleta PLAYPAL no contiene 256 colores RGB." }
+        require(leftOffset in Short.MIN_VALUE..Short.MAX_VALUE &&
+            topOffset in Short.MIN_VALUE..Short.MAX_VALUE) {
+            "Los offsets del Doom Patch deben estar entre -32768 y 32767."
+        }
+
+        val nearestPalette = IntArray(32 * 32 * 32)
+        var bucket = 0
+        for (red5 in 0 until 32) {
+            for (green5 in 0 until 32) {
+                for (blue5 in 0 until 32) {
+                    val red = red5 * 8 + 4
+                    val green = green5 * 8 + 4
+                    val blue = blue5 * 8 + 4
+                    var bestIndex = 0
+                    var bestDistance = Int.MAX_VALUE
+                    for (index in 0 until 256) {
+                        val p = index * 3
+                        val dr = red - (palette[p].toInt() and 0xFF)
+                        val dg = green - (palette[p + 1].toInt() and 0xFF)
+                        val db = blue - (palette[p + 2].toInt() and 0xFF)
+                        val distance = dr * dr + dg * dg + db * db
+                        if (distance < bestDistance) {
+                            bestDistance = distance
+                            bestIndex = index
+                            if (distance == 0) break
+                        }
+                    }
+                    nearestPalette[bucket++] = bestIndex
+                }
+            }
+        }
+
+        val column = IntArray(bitmap.height)
+        val columns = ArrayList<ByteArray>(bitmap.width)
+        var totalColumnBytes = 0L
+        for (x in 0 until bitmap.width) {
+            bitmap.getPixels(column, 0, 1, x, 0, 1, bitmap.height)
+            val posts = ByteArrayOutputStream()
+            var y = 0
+            var previousTop = -1
+            while (y < bitmap.height) {
+                while (y < bitmap.height && (column[y] ushr 24 and 0xFF) < 128) y++
+                if (y >= bitmap.height) break
+
+                val postTop = y
+                val topDeltaState = encodePatchTopDelta(posts, postTop, previousTop)
+                previousTop = topDeltaState
+                val runLength = run {
+                    var count = 0
+                    while (
+                        y + count < bitmap.height &&
+                        count < 255 &&
+                        (column[y + count] ushr 24 and 0xFF) >= 128
+                    ) count++
+                    count
+                }
+                posts.write(runLength)
+                posts.write(0)
+                for (offset in 0 until runLength) {
+                    val pixel = column[y + offset]
+                    val red = pixel ushr 16 and 0xFF
+                    val green = pixel ushr 8 and 0xFF
+                    val blue = pixel and 0xFF
+                    val index = ((red ushr 3) * 32 + (green ushr 3)) * 32 + (blue ushr 3)
+                    posts.write(nearestPalette[index])
+                }
+                posts.write(0)
+                y += runLength
+            }
+            posts.write(0xFF)
+            val bytes = posts.toByteArray()
+            totalColumnBytes += bytes.size.toLong()
+            require(totalColumnBytes <= MAX_IMAGE_BYTES) {
+                "El Doom Patch codificado supera el límite de 64 MB."
+            }
+            columns += bytes
+        }
+        require(columns.any { it.size > 1 }) {
+            "No se puede guardar un Doom Patch completamente transparente."
+        }
+
+        val directorySize = 8L + bitmap.width.toLong() * 4L
+        require(directorySize + totalColumnBytes <= MAX_IMAGE_BYTES) {
+            "El Doom Patch codificado supera el límite de 64 MB."
+        }
+        val output = ByteArrayOutputStream((directorySize + totalColumnBytes).toInt())
+        writeU16(output, bitmap.width)
+        writeU16(output, bitmap.height)
+        writeU16(output, leftOffset and 0xFFFF)
+        writeU16(output, topOffset and 0xFFFF)
+        var nextOffset = directorySize
+        columns.forEach { columnBytes ->
+            require(nextOffset <= 0x7FFF_FFFFL) { "El offset del Doom Patch supera el límite del formato." }
+            writeU32(output, nextOffset.toInt())
+            nextOffset += columnBytes.size.toLong()
+        }
+        columns.forEach(output::write)
+        return output.toByteArray()
+    }
+
+    private fun encodePatchTopDelta(
+        output: ByteArrayOutputStream,
+        targetTop: Int,
+        initialPreviousTop: Int
+    ): Int {
+        var previousTop = initialPreviousTop
+        while (true) {
+            val delta = when {
+                targetTop <= 254 && targetTop > previousTop -> targetTop
+                targetTop - previousTop in 1..254 -> targetTop - previousTop
+                else -> null
+            }
+            if (delta != null && delta != 255) {
+                output.write(delta)
+                return targetTop
+            }
+
+            // A zero-length post advances the tall-patch relative origin without
+            // drawing any pixels. 254 is never confused with the 255 terminator.
+            output.write(254)
+            output.write(0)
+            output.write(0)
+            output.write(0)
+            previousTop = if (previousTop < 254) 254 else previousTop + 254
+            require(previousTop < targetTop) {
+                "No se pudo representar la posición vertical del Doom Patch."
+            }
+        }
+    }
+
+    private fun writeU16(output: ByteArrayOutputStream, value: Int) {
+        output.write(value and 0xFF)
+        output.write((value ushr 8) and 0xFF)
+    }
+
+    private fun writeU32(output: ByteArrayOutputStream, value: Int) {
+        output.write(value and 0xFF)
+        output.write((value ushr 8) and 0xFF)
+        output.write((value ushr 16) and 0xFF)
+        output.write((value ushr 24) and 0xFF)
     }
 
     fun encodePng(bitmap: Bitmap): ByteArray {
