@@ -25,14 +25,15 @@ The interface takes inspiration from advanced file managers, but it is not inten
 - TinySoundFont remains planned as a separate optional engine.
 
 ## Current workspace
-- Select a normal-mode folder once; LumpForge stores the SAF tree URI and restores it on later launches while Android retains the persistent permission.
-- Change the saved folder manually from Settings. When the new provider grant is persistent, the previous stored folder grant is released.
-- Large-file mode is separate and opt-in; it browses mounted storage volumes and WAD/PK3/ZIP files directly after Android all-files access is granted.
-- The Home tab remains fixed while archive tabs scroll independently.
-- PK3/ZIP browsing includes current-folder and whole-archive search, file-type filters, sorting, multi-selection ZIP export, a fast-scroll rail, and a collapsible preview panel.
-- WAD resources retain the existing Doom-specific preview, MIDI, sound and map-editing tools.
-- PK3/ZIP resources can preview text, images and common audio files; audio playback uses Android's built-in media codecs and stages only the selected entry (up to 64 MB) in cache.
-- WAD and PK3/ZIP resources can be exported or replaced individually while preserving unrelated entries and their order. PK3/ZIP also shows duplicate occurrences and unsafe-path warnings; replacing duplicates asks whether to keep or remove other occurrences. Save copy is available in both modes. Overwrite original is available in normal SAF mode and large-file mode when the location is writable; it creates a collision-safe `.bk` backup first.
+- Android's “Manage all files” access is required. On first launch, LumpForge explains why it needs the permission and opens Android Settings to grant it; the archive browser remains blocked until access is enabled.
+- The single Home browser lists primary and mounted storage volumes, then navigates folders and WAD/PK3/ZIP files directly. There is no separate SAF folder-browsing mode.
+- The phone's Back button moves to the parent filesystem folder. Inside a PK3/ZIP virtual folder it moves up one archive folder; at the archive root it returns to the physical folder that contains the archive. At the storage root, Back asks before exiting.
+- The Home tab remains fixed while archive tabs scroll independently. PK3/ZIP indexes and their source backing files are cached by tab, so returning to an unchanged archive restores its list without rereading or reindexing the whole file. The cache is invalidated when the source's size or modification time changes.
+- PK3/ZIP browsing includes current-folder and whole-archive search, file-type filters, sorting, multi-selection ZIP export, a fast-scroll rail, and a collapsible preview panel. Resource rows show category, detected format and size (for example, Imagen · PNG · 357 B).
+- WAD rows also show category, detected binary format and size. The reader recognizes common image, audio, text and map-resource signatures, including Doom Patch graphics (GFX).
+- The shared image editor supports PNG graphics and classic Doom Patch columns in WADs. Doom Patch editing uses the WAD's PLAYPAL palette, or a loaded base IWAD palette when the WAD has no local palette, and preserves the patch's X/Y offsets when saving.
+- WAD resources retain the existing Doom-specific preview, MIDI, sound and map-editing tools. PK3/ZIP resources can preview text, images and common audio files; audio playback uses Android's built-in media codecs and stages only the selected entry (up to 64 MB) in cache.
+- WAD and PK3/ZIP resources can be exported or replaced individually while preserving unrelated entries and their order. PK3/ZIP also shows duplicate occurrences and unsafe-path warnings; replacing duplicates asks whether to keep or remove other occurrences. Edits accumulate per tab and are rebuilt together when saved. Save copy uses Android's destination picker; overwriting a writable original creates a collision-safe .bk backup first.
 
 See `docs/ARCHIVE_WORKSPACE_IMPLEMENTATION.md` for archive limits, safety rules and current stage status.
 
