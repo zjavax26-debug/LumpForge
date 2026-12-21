@@ -29,7 +29,7 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 - Top-right overflow menu exposes Settings; the app settings dialog contains theme, language, audio and all-files-access status.
 - Fixed, non-closable Home tab plus closable archive tabs.
 - Android's all-files access is mandatory. The first-launch prompt explains the requirement and opens the app-specific Android Settings page; navigation remains blocked until the permission is granted. Permission is rechecked when the activity resumes.
-- Home lists primary and mounted storage volumes, then folders and WAD/PK3/ZIP files by direct path. The normal SAF folder-tree browser and its saved-folder preference have been removed.
+- Home lists primary and mounted storage volumes, then folders and WAD/PK3/ZIP files by direct path after all-files access is granted.
 - Phone Back navigates up the current filesystem folder, moves up a PK3/ZIP virtual folder, returns from an archive to its containing physical folder, and asks before exiting at the storage root.
 - The top bar and Home tab controls use reduced vertical dimensions. The archive heading is compact and no longer has a separate Back button.
 - PK3/ZIP tabs cache their source backing file and parsed index by workspace tab. Switching back to an unchanged tab restores its list synchronously; the index is rebuilt only when no valid cache exists or source size/modification time changes.
