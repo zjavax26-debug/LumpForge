@@ -199,7 +199,7 @@ internal fun WorkspaceGlyph(
                     cap = StrokeCap.Round
                 )
                 drawCircle(surfaceColor, stroke * 0.6f, Offset(centerX, size.height * 0.77f))
-            }            }
+            }
         }
     }
 }
