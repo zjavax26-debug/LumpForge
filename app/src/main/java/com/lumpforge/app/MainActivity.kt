@@ -2799,37 +2799,19 @@ private fun LumpForgeApp(
                     }
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = largeFileModeEnabled,
-                            onCheckedChange = { enabled ->
-                                if (!enabled) {
-                                    largeFileModeEnabled = false
-                                    largeCurrentFolder = null
-                                    workspacePreferences.edit().putBoolean("large_file_mode", false).apply()
-                                } else if (Environment.isExternalStorageManager()) {
-                                    largeFileModeEnabled = true
-                                    workspacePreferences.edit().putBoolean("large_file_mode", true).apply()
-                                } else {
-                                    showLargeAccessDialog = true
-                                }
-                            }
-                        )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(lfText("Modo archivos grandes"), fontWeight = FontWeight.SemiBold)
+                            Text(lfText("Acceso a todos los archivos"), fontWeight = FontWeight.SemiBold)
                             Text(
-                                lfText("Permite navegar los almacenamientos del teléfono y abrir WAD, PK3 y ZIP directamente desde su ubicación original."),
+                                lfText(if (hasAllFilesAccess) "Permiso concedido" else "Permiso necesario"),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (hasAllFilesAccess) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error
                             )
                         }
+                        TextButton(onClick = { showLargeAccessDialog = true }) {
+                            Text(lfText("Administrar"))
+                        }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            showAppSettings = false
-                            folderPicker.launch(null)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(lfText("Elegir carpeta")) }
                     OutlinedButton(
                         onClick = {
                             showAppSettings = false
@@ -3110,25 +3092,23 @@ private fun LumpForgeApp(
         )
     }
 
-    if (showLargeAccessDialog) {
+    if (showLargeAccessDialog && !hasAllFilesAccess) {
         AlertDialog(
-            onDismissRequest = { showLargeAccessDialog = false },
-            title = { Text(lfText("Acceso a todos los archivos")) },
+            onDismissRequest = { },
+            title = { Text(lfText("Permiso necesario")) },
             text = {
                 Text(
-                    lfText("Android necesita que autorices a LumpForge a administrar todos los archivos para activar el modo archivos grandes. El modo normal seguirá usando únicamente la carpeta que selecciones.")
+                    lfText("LumpForge necesita acceso a todos los archivos para explorar y editar WAD, PK3, ZIP y sus recursos desde cualquier almacenamiento. Android mostrará una pantalla del sistema donde debes activar «Permitir administrar todos los archivos».")
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showLargeAccessDialog = false }) {
-                    Text(lfText("Cancelar"))
+                TextButton(onClick = { (context as? MainActivity)?.finish() }) {
+                    Text(lfText("Salir"))
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showLargeAccessDialog = false
-                        pendingLargeAccess = true
                         try {
                             context.startActivity(
                                 Intent(
@@ -3143,7 +3123,25 @@ private fun LumpForgeApp(
                             )
                         }
                     }
-                ) { Text(lfText("Continuar")) }
+                ) { Text(lfText("Conceder acceso")) }
+            }
+        )
+    }
+
+    if (showExitConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirmation = false },
+            title = { Text(lfText("Salir de LumpForge")) },
+            text = { Text(lfText("¿Quieres cerrar la aplicación?")) },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirmation = false }) {
+                    Text(lfText("Cancelar"))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { (context as? MainActivity)?.finish() }) {
+                    Text(lfText("Salir"))
+                }
             }
         )
     }
