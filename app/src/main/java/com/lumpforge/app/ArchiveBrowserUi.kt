@@ -72,7 +72,8 @@ internal data class ArchiveBrowserRow(
     val entry: LumpArchiveEntry?,
     val size: Long,
     val unsafePath: Boolean = false,
-    val duplicateOrdinal: Int = 1
+    val duplicateOrdinal: Int = 1,
+    val duplicateCount: Int = 1
 )
 
 internal fun buildArchiveBrowserRows(
@@ -82,6 +83,7 @@ internal fun buildArchiveBrowserRows(
     val folders = LinkedHashMap<String, ArchiveBrowserRow>()
     val files = ArrayList<ArchiveBrowserRow>()
     val duplicateOrdinals = HashMap<String, Int>()
+    val duplicateCounts = archive.duplicates.associate { it.key to it.entryIndices.size }
 
     archive.entries.forEach { entry ->
         val rawPath = entry.name.replace('\\', '/')
@@ -146,12 +148,13 @@ internal fun buildArchiveBrowserRows(
             duplicateOrdinals[normalized] = occurrence
             files += ArchiveBrowserRow(
                 key = "entry-" + entry.index,
-                name = if (occurrence > 1) remainder + " (" + occurrence + ")" else remainder,
+                name = remainder,
                 path = rawPath,
                 isDirectory = false,
                 entry = entry,
                 size = entry.size,
-                duplicateOrdinal = occurrence
+                duplicateOrdinal = occurrence,
+                duplicateCount = duplicateCounts[normalized] ?: 1
             )
         }
     }
@@ -169,36 +172,42 @@ internal fun LargeFileHome(
     currentFolder: File?,
     isLoading: Boolean,
     onNavigate: (File) -> Unit,
-    onUp: () -> Unit,
     onOpenArchive: (BrowserEntry) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            WorkspaceGlyph(
+                if (currentFolder == null) "archive" else "folder",
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 10.dp)
+            ) {
                 Text(
                     lfText(if (currentFolder == null) "Almacenamientos disponibles" else currentFolder.name),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     lfText(currentFolder?.absolutePath ?: "Almacenamientos"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            if (currentFolder != null) {
-                OutlinedButton(onClick = onUp) {
-                    Text(lfText("Subir nivel"))
-                }
-            }
         }
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
         when {
             isLoading -> Box(
                 modifier = Modifier.fillMaxSize(),
@@ -216,52 +225,80 @@ internal fun LargeFileHome(
                 )
             }
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(entries, key = { it.directFile?.absolutePath ?: it.document.uri.toString() }) { entry ->
+                items(
+                    entries,
+                    key = { it.directFile?.absolutePath ?: it.document.uri.toString() }
+                ) { entry ->
+                    val isFolder = entry.isDirectory
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
                                 val file = entry.directFile ?: return@clickable
-                                if (entry.isDirectory) onNavigate(file) else onOpenArchive(entry)
+                                if (isFolder) onNavigate(file) else onOpenArchive(entry)
                             },
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                if (entry.isDirectory) "📁" else "🧩",
-                                style = MaterialTheme.typography.headlineSmall
-                            )
+                            Surface(
+                                modifier = Modifier.size(38.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    WorkspaceGlyph(
+                                        if (isFolder) "folder" else "archive",
+                                        modifier = Modifier.size(21.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(entry.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                                 Text(
-                                    lfText(if (entry.isDirectory) "Carpeta" else formatSize(entry.size)),
+                                    entry.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    lfText(
+                                        if (isFolder) "Carpeta"
+                                        else archiveResourceFormat(entry.name) + " · " + formatSize(entry.size)
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                if (entry.isDirectory) "›" else lfText("Abrir"),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
+                            WorkspaceGlyph(
+                                if (isFolder) "folder" else "archive",
+                                modifier = Modifier.size(17.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                             )
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 }
             }
         }
     }
 }
 
-internal fun buildArchiveSearchRows(archive: LumpArchiveIndex): List<ArchiveBrowserRow> =
-    archive.entries.asSequence()
+internal fun buildArchiveSearchRows(archive: LumpArchiveIndex): List<ArchiveBrowserRow> {
+    val duplicateCounts = archive.duplicates.associate { it.key to it.entryIndices.size }
+    val duplicateOrdinals = HashMap<String, Int>()
+    return archive.entries.asSequence()
         .filterNot { it.isDirectory }
         .map { entry ->
             val normalizedPath = entry.name.replace('\\', '/')
+            val key = LumpArchiveReader.normalizeZipPath(normalizedPath)
+            val ordinal = (duplicateOrdinals[key] ?: 0) + 1
+            duplicateOrdinals[key] = ordinal
             ArchiveBrowserRow(
                 key = "entry-" + entry.index,
                 name = normalizedPath,
@@ -269,10 +306,13 @@ internal fun buildArchiveSearchRows(archive: LumpArchiveIndex): List<ArchiveBrow
                 isDirectory = false,
                 entry = entry,
                 size = entry.size,
-                unsafePath = entry.unsafePath
+                unsafePath = entry.unsafePath,
+                duplicateOrdinal = ordinal,
+                duplicateCount = duplicateCounts[key] ?: 1
             )
         }
         .toList()
+}
 
 internal fun archiveResourceCategory(name: String): String {
     val baseName = name.substringAfterLast('/').lowercase(Locale.ROOT)
