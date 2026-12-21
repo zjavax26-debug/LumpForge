@@ -541,7 +541,6 @@ private fun LumpForgeApp(
         activeWorkspaceTabId = tabId
         zipLoadError = null
         zipStatusMessage = null
-        selectedEntry = null
         selectedArchiveEntry = null
         selectedArchiveEntryIndices = emptySet()
         zipFolderPrefix = ""
@@ -861,7 +860,12 @@ private fun LumpForgeApp(
             return@LaunchedEffect
         }
 
-        val sourceKey = source.directFile?.absolutePath ?: source.document.uri.toString()
+        val sourceKey = source.directFile?.let {
+            it.absolutePath + "|" + it.length() + "|" + it.lastModified()
+        } ?: (
+            source.document.uri.toString() + "|" +
+                source.document.length() + "|" + source.document.lastModified()
+            )
         val cached = zipArchivesByTab[activeWorkspaceTabId]
         if (cached != null &&
             cached.sourceKey == sourceKey &&
@@ -1805,14 +1809,32 @@ private fun LumpForgeApp(
                     ) oldCache.delete()
                 } else {
                     val oldCache = zipOwnedCacheFile
+                    val refreshedOwnedCache = if (session.originalFile == null) refreshedFile else null
                     zipBackingFile = refreshedFile
-                    zipOwnedCacheFile = if (session.originalFile == null) refreshedFile else null
+                    zipOwnedCacheFile = refreshedOwnedCache
                     zipArchive = refreshedIndex
                     selectedArchiveEntry = selectedArchiveEntry?.index?.let {
                         refreshedIndex.entries.getOrNull(it)
                     }
+                    val refreshedKey = if (session.originalFile != null) {
+                        session.originalFile.absolutePath + "|" +
+                            session.originalFile.length() + "|" + session.originalFile.lastModified()
+                    } else {
+                        session.originalDocument.uri.toString() + "|" +
+                            session.originalDocument.length() + "|" +
+                            session.originalDocument.lastModified()
+                    }
+                    zipArchivesByTab = zipArchivesByTab + (
+                        tabId to CachedZipArchive(
+                            sourceKey = refreshedKey,
+                            index = refreshedIndex,
+                            backingFile = refreshedFile,
+                            ownedCacheFile = refreshedOwnedCache
+                        )
+                    )
                     if (oldCache != null && oldCache != refreshedFile &&
-                        pendingArchiveEditsByTab.filterKeys { it != tabId }.values.none { it.sourceFile == oldCache }
+                        pendingArchiveEditsByTab.filterKeys { it != tabId }.values.none { it.sourceFile == oldCache } &&
+                        zipArchivesByTab.values.none { it.ownedCacheFile == oldCache }
                     ) oldCache.delete()
                 }
 
