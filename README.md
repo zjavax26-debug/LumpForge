@@ -26,7 +26,7 @@ The interface takes inspiration from advanced file managers, but it is not inten
 
 ## Current workspace
 - Android's “Manage all files” access is required. On first launch, LumpForge explains why it needs the permission and opens Android Settings to grant it; the archive browser remains blocked until access is enabled.
-- The single Home browser lists primary and mounted storage volumes, then navigates folders and WAD/PK3/ZIP files directly. There is no separate SAF folder-browsing mode.
+- The single Home browser lists primary and mounted storage volumes, then navigates folders and WAD/PK3/ZIP files directly.
 - The phone's Back button moves to the parent filesystem folder. Inside a PK3/ZIP virtual folder it moves up one archive folder; at the archive root it returns to the physical folder that contains the archive. At the storage root, Back asks before exiting.
 - The Home tab remains fixed while archive tabs scroll independently. PK3/ZIP indexes and their source backing files are cached by tab, so returning to an unchanged archive restores its list without rereading or reindexing the whole file. The cache is invalidated when the source's size or modification time changes.
 - PK3/ZIP browsing includes current-folder and whole-archive search, file-type filters, sorting, multi-selection ZIP export, a fast-scroll rail, and a collapsible preview panel. Resource rows show category, detected format and size (for example, Imagen · PNG · 357 B).
