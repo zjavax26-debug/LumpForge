@@ -73,7 +73,7 @@ internal fun ArchiveImageEditorDialog(
     onDismiss: () -> Unit,
     onSave: (ByteArray) -> Unit,
     saveFormat: String = "PNG",
-    palette: ByteArray? = null,
+    doomPalette: ByteArray? = null,
     leftOffset: Int = 0,
     topOffset: Int = 0
 ) {
@@ -1097,7 +1097,7 @@ internal fun ArchiveImageEditorDialog(
                                         if (saveFormat == "DOOM_PATCH") {
                                             ArchiveImageEditor.encodeDoomPatch(
                                                 bitmap = bitmapToSave,
-                                                palette = requireNotNull(palette) {
+                                                palette = requireNotNull(doomPalette) {
                                                     "El Doom Patch necesita una paleta PLAYPAL para guardarse."
                                                 },
                                                 leftOffset = leftOffset,
