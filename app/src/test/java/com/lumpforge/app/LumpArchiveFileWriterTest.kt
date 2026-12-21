@@ -408,6 +408,94 @@ class LumpArchiveFileWriterTest {
     }
 
     @Test
+    fun batchRewriteZipCopiesUntouchedCompressedPayloadsVerbatim() {
+        val source = File(testDirectory, "raw-copy-source.pk3")
+        val output = File(testDirectory, "raw-copy-output.pk3")
+        val first = ByteArray(96 * 1024) { (it % 239).toByte() }
+        val changed = ByteArray(64 * 1024) { (it % 181).toByte() }
+        val last = ByteArray(80 * 1024) { (it % 197).toByte() }
+        ZipOutputStream(source.outputStream()).use { zip ->
+            listOf(
+                "sprites/FIRST.png" to first,
+                "sprites/CHANGED.png" to changed,
+                "scripts/MAPINFO" to last
+            ).forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        val sourceIndex = LumpArchiveReader.read(source)
+
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            replacements = listOf(
+                LumpArchiveReplacement(
+                    entryIndex = 1,
+                    entryName = "sprites/CHANGED.png",
+                    replacementBytes = "new sprite content".toByteArray()
+                )
+            )
+        )
+
+        val outputIndex = LumpArchiveReader.read(output)
+        assertArrayEquals(
+            readCompressedPayload(source, sourceIndex.entries[0]),
+            readCompressedPayload(output, outputIndex.entries[0])
+        )
+        assertArrayEquals(
+            readCompressedPayload(source, sourceIndex.entries[2]),
+            readCompressedPayload(output, outputIndex.entries[2])
+        )
+        assertArrayEquals(
+            "new sprite content".toByteArray(),
+            LumpArchiveReader.readEntry(output, outputIndex.entries[1])
+        )
+    }
+
+    @Test
+    fun batchRewriteZipPreservesArchiveAndEntryCommentsAndExtraFields() {
+        val source = File(testDirectory, "metadata-source.pk3")
+        val output = File(testDirectory, "metadata-output.pk3")
+        val extra = byteArrayOf(0xFE.toByte(), 0xCA.toByte(), 2, 0, 7, 8)
+        ZipOutputStream(source.outputStream()).use { zip ->
+            zip.setComment("PK3 archive metadata")
+            zip.putNextEntry(ZipEntry("scripts/EDITME.txt"))
+            zip.write("before".toByteArray())
+            zip.closeEntry()
+            val metadataEntry = ZipEntry("sprites/METADATA.png").apply {
+                comment = "sprite entry comment"
+                time = 1_700_000_000_000L
+                this.extra = extra
+            }
+            zip.putNextEntry(metadataEntry)
+            zip.write(byteArrayOf(1, 2, 3, 4))
+            zip.closeEntry()
+        }
+        val originalIndex = LumpArchiveReader.read(source)
+        val originalMetadata = originalIndex.entries[1]
+
+        LumpArchiveFileWriter.rewriteToFile(
+            source = source,
+            output = output,
+            replacements = listOf(
+                LumpArchiveReplacement(0, "scripts/EDITME.txt", "after".toByteArray())
+            )
+        )
+
+        val rebuilt = LumpArchiveReader.read(output)
+        val rebuiltMetadata = rebuilt.entries[1]
+        assertEquals("PK3 archive metadata", String(rebuilt.archiveComment))
+        assertEquals("sprite entry comment", String(rebuiltMetadata.zipComment))
+        assertEquals(originalMetadata.zipDosTime, rebuiltMetadata.zipDosTime)
+        assertEquals(originalMetadata.zipDosDate, rebuiltMetadata.zipDosDate)
+        assertArrayEquals(originalMetadata.zipLocalExtra, rebuiltMetadata.zipLocalExtra)
+        assertArrayEquals(originalMetadata.zipCentralExtra, rebuiltMetadata.zipCentralExtra)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), LumpArchiveReader.readEntry(output, rebuiltMetadata))
+    }
+
+    @Test
     fun batchWadSectorLumpReplacementPreservesOtherSectorsAndResources() {
         val source = File(testDirectory, "sector-source.wad")
         val output = File(testDirectory, "sector-output.wad")
@@ -546,6 +634,15 @@ class LumpArchiveFileWriterTest {
         val b2 = input.readUnsignedByte().toLong()
         val b3 = input.readUnsignedByte().toLong()
         return b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
+    }
+
+    private fun readCompressedPayload(file: File, entry: LumpArchiveEntry): ByteArray {
+        val offset = requireNotNull(entry.zipDataOffset)
+        require(entry.compressedSize in 0L..Int.MAX_VALUE.toLong())
+        return java.io.RandomAccessFile(file, "r").use { input ->
+            input.seek(offset)
+            ByteArray(entry.compressedSize.toInt()).also { input.readFully(it) }
+        }
     }
 
     private fun createZipWithDuplicateNames(): ByteArray {
