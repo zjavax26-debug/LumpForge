@@ -274,6 +274,33 @@ internal fun buildArchiveSearchRows(archive: LumpArchiveIndex): List<ArchiveBrow
         }
         .toList()
 
+internal fun archiveResourceCategory(name: String): String {
+    val baseName = name.substringAfterLast('/').lowercase(Locale.ROOT)
+    val extension = baseName.substringAfterLast('.', "")
+    return when {
+        extension in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "gfx", "lmp", "patch", "pic", "flat") ->
+            "Imagen"
+        extension in setOf("mus", "mid", "midi", "wav", "wave", "ogg", "oga", "mp3", "m4a", "aac", "flac", "amr", "3gp") ->
+            if (extension in setOf("mus", "mid", "midi")) "Música" else "Audio"
+        ArchivePreviewLoader.isTextFileName(name) -> "Texto"
+        extension in setOf("wad", "pk3", "pk7", "zip", "7z") -> "Archivo"
+        else -> "Datos"
+    }
+}
+
+internal fun archiveResourceFormat(name: String): String {
+    val baseName = name.substringAfterLast('/')
+    val extension = baseName.substringAfterLast('.', "")
+    if (extension.isNotBlank()) return extension.uppercase(Locale.ROOT)
+    return when (baseName.uppercase(Locale.ROOT)) {
+        "DECORATE", "MAPINFO", "UMAPINFO", "ZMAPINFO", "TEXTURES", "SNDINFO",
+        "GLDEFS", "ANIMDEFS", "MODELDEF", "TERRAIN", "LOCKDEFS", "GAMEINFO",
+        "KEYCONF", "LANGUAGE", "LOADACS", "CVARINFO", "MENUDEF", "FONTDEFS",
+        "SBARINFO", "DEHACKED", "MUSINFO", "ZSCRIPT" -> "TEXT"
+        else -> "DATA"
+    }
+}
+
 private fun archiveRowMatchesFilter(row: ArchiveBrowserRow, filter: String): Boolean {
     val entry = row.entry
     return when (filter) {
@@ -695,7 +722,8 @@ internal fun ZipArchiveBrowser(
                                 )
                                 Text(
                                     if (row.isDirectory) lfText("Carpeta")
-                                    else "#" + (entry?.index?.toString() ?: "-") + " · " + formatSize(row.size) +
+                                    else lfText(archiveResourceCategory(row.path)) + " · " +
+                                        archiveResourceFormat(row.path) + " · " + formatSize(row.size) +
                                         if (row.unsafePath) " · " + lfText("Ruta no segura") else "",
                                     maxLines = 1,
                                     style = MaterialTheme.typography.labelSmall,
