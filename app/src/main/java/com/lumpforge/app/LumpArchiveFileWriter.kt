@@ -924,6 +924,28 @@ internal object LumpArchiveFileWriter {
         }
     }
 
+    private fun copyFileRange(
+        input: RandomAccessFile,
+        output: OutputStream,
+        offset: Long,
+        length: Long
+    ) {
+        require(offset >= 0L && offset <= input.length() && length >= 0L &&
+            length <= input.length() - offset) {
+            "The compressed ZIP entry points outside the source archive."
+        }
+        input.seek(offset)
+        val buffer = ByteArray(BUFFER_SIZE)
+        var remaining = length
+        while (remaining > 0L) {
+            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            if (count < 0) throw java.io.EOFException("Unexpected end of compressed ZIP data.")
+            if (count == 0) continue
+            output.write(buffer, 0, count)
+            remaining -= count.toLong()
+        }
+    }
+
     private fun drainEntry(input: java.io.InputStream) {
         val buffer = ByteArray(BUFFER_SIZE)
         while (true) { val count = input.read(buffer); if (count < 0) break }
