@@ -6,7 +6,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -26,14 +25,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -345,22 +342,6 @@ internal fun archiveResourceFormat(name: String): String {
     }
 }
 
-private fun archiveRowMatchesFilter(row: ArchiveBrowserRow, filter: String): Boolean {
-    val entry = row.entry
-    return when (filter) {
-        "folders" -> row.isDirectory
-        "images" -> !row.isDirectory && ArchivePreviewLoader.isImageFileName(row.path)
-        "text" -> !row.isDirectory && ArchivePreviewLoader.isTextFileName(row.path)
-        "audio" -> !row.isDirectory && ArchivePreviewLoader.isAudioFileName(row.path)
-        "unsafe" -> row.unsafePath
-        "other" -> !row.isDirectory && entry != null &&
-            !ArchivePreviewLoader.isImageFileName(row.path) &&
-            !ArchivePreviewLoader.isTextFileName(row.path) &&
-            !ArchivePreviewLoader.isAudioFileName(row.path)
-        else -> true
-    }
-}
-
 @Composable
 private fun ArchiveFastScrollRail(
     listState: LazyListState,
@@ -434,7 +415,7 @@ internal fun ZipArchiveBrowser(
     audioPlaybackStatus: String?,
     selectedEntryIndices: Set<Int>,
     onToggleEntrySelection: (LumpArchiveEntry) -> Unit,
-    onSelectVisibleEntries: (List<LumpArchiveEntry>) -> Unit,
+    onSelectArchiveEntries: (List<LumpArchiveEntry>) -> Unit,
     onClearEntrySelection: () -> Unit,
     onExportSelectedEntries: () -> Unit,
     onToggleAudioPlayback: (LumpArchiveEntry) -> Unit,
@@ -451,7 +432,6 @@ internal fun ZipArchiveBrowser(
 ) {
     var searchQuery by remember(archive, currentPrefix) { mutableStateOf("") }
     var searchWholeArchive by remember(archive, currentPrefix) { mutableStateOf(false) }
-    var selectedFilter by remember(archive, currentPrefix) { mutableStateOf("all") }
     var selectedSort by remember(archive, currentPrefix) { mutableStateOf("name_asc") }
     var multiSelectMode by remember(archive, currentPrefix) { mutableStateOf(false) }
     var previewExpanded by remember(archive) { mutableStateOf(true) }
@@ -459,7 +439,7 @@ internal fun ZipArchiveBrowser(
     val listState = rememberLazyListState()
 
     val rows = remember(
-        archive, currentPrefix, searchQuery, searchWholeArchive, selectedFilter, selectedSort
+        archive, currentPrefix, searchQuery, searchWholeArchive, selectedSort
     ) {
         val sourceRows = if (searchWholeArchive && searchQuery.isNotBlank()) {
             buildArchiveSearchRows(archive)
@@ -468,11 +448,10 @@ internal fun ZipArchiveBrowser(
         }
         val query = searchQuery.trim().lowercase(Locale.ROOT)
         val filtered = sourceRows.filter { row ->
-            val matchesQuery = query.isEmpty() ||
+            query.isEmpty() ||
                 row.name.lowercase(Locale.ROOT).contains(query) ||
                 row.path.lowercase(Locale.ROOT).contains(query) ||
                 row.entry?.name?.lowercase(Locale.ROOT)?.contains(query) == true
-            matchesQuery && archiveRowMatchesFilter(row, selectedFilter)
         }
         when (selectedSort) {
             "name_desc" -> filtered.sortedWith(
@@ -494,9 +473,9 @@ internal fun ZipArchiveBrowser(
         }
     }
 
-    val visibleSelectableEntries = rows.mapNotNull { row ->
-        row.entry?.takeIf {
-            !row.isDirectory && !it.unsafePath &&
+    val selectableArchiveEntries = remember(archive) {
+        archive.entries.filter {
+            !it.isDirectory && !it.unsafePath &&
                 it.size in 0L..LumpArchiveReader.MAX_SELECTED_ENTRY_BYTES
         }
     }
@@ -600,8 +579,13 @@ internal fun ZipArchiveBrowser(
             }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = {
-                multiSelectMode = !multiSelectMode
-                if (!multiSelectMode) onClearEntrySelection()
+                if (multiSelectMode) {
+                    multiSelectMode = false
+                    onClearEntrySelection()
+                } else {
+                    multiSelectMode = true
+                    onSelectArchiveEntries(selectableArchiveEntries)
+                }
             }) {
                 Text(lfText(if (multiSelectMode) "Terminar selección" else "Seleccionar"))
             }
@@ -636,30 +620,6 @@ internal fun ZipArchiveBrowser(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(
-                "all" to "Todo",
-                "folders" to "Carpetas",
-                "images" to "Imágenes",
-                "text" to "Texto",
-                "audio" to "Audio",
-                "other" to "Otros",
-                "unsafe" to "Rutas inseguras"
-            ).forEach { (value, label) ->
-                FilterChip(
-                    selected = selectedFilter == value,
-                    onClick = { selectedFilter = value },
-                    label = { Text(lfText(label), maxLines = 1) }
-                )
-            }
-        }
-
         if (multiSelectMode) {
             Column(
                 modifier = Modifier
@@ -685,10 +645,6 @@ internal fun ZipArchiveBrowser(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(
-                        enabled = visibleSelectableEntries.isNotEmpty(),
-                        onClick = { onSelectVisibleEntries(visibleSelectableEntries) }
-                    ) { Text(lfText("Seleccionar visibles"), maxLines = 1) }
                     Spacer(Modifier.weight(1f))
                     OutlinedButton(
                         enabled = selectedCount > 0 &&
@@ -729,7 +685,7 @@ internal fun ZipArchiveBrowser(
                 if (rows.isEmpty()) {
                     item(key = "empty-results") {
                         Text(
-                            lfText(if (searchQuery.isNotBlank()) "No hay resultados para esta búsqueda." else "No hay recursos que coincidan con el filtro."),
+                            lfText(if (searchQuery.isNotBlank()) "No hay resultados para esta búsqueda." else "No hay recursos en esta ubicación."),
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
