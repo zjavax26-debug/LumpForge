@@ -4758,8 +4758,17 @@ private fun detectWadResourceFormats(
                 header.size >= 12 &&
                     String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
                     String(header, 8, 4, Charsets.US_ASCII) == "WEBP" -> "WEBP"
+                header.size >= 12 &&
+                    String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                    String(header, 8, 4, Charsets.US_ASCII) == "WAVE" -> "WAV"
+                header.size >= 12 &&
+                    String(header, 4, 4, Charsets.US_ASCII) == "ftyp" -> "M4A"
+                header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "fLaC" -> "FLAC"
+                header.size >= 5 && String(header, 0, 5, Charsets.US_ASCII) == "#!AMR" -> "AMR"
+                header.size >= 2 && header[0] == 0xFF.toByte() &&
+                    (header[1].toInt() and 0xF6) == 0xF0 -> "AAC"
                 header.size >= 2 && header[0] == 'B'.code.toByte() && header[1] == 'M'.code.toByte() -> "BMP"
-                header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "MUS\u001A" -> "MUS"
+                header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "MUS\\u001A" -> "MUS"
                 header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "MThd" -> "MIDI"
                 header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "OggS" -> "OGG"
                 header.size >= 3 && String(header, 0, 3, Charsets.US_ASCII) == "ID3" -> "MP3"
@@ -4801,7 +4810,8 @@ private fun looksLikeDoomPatchHeader(
 
     val tableEnd = 8L + width.toLong() * 4L
     if (tableEnd > size) return@runCatching false
-    val maxPostsPerColumn = height * 2 + 16
+    val maxPostsPerColumn = height + 1
+    var totalPosts = 0
 
     repeat(width) { columnIndex ->
         input.seek(offset + 8L + columnIndex.toLong() * 4L)
@@ -4836,11 +4846,12 @@ private fun looksLikeDoomPatchHeader(
             }
             cursor += 4L + postLength.toLong()
             posts++
+            totalPosts++
             if (posts > maxPostsPerColumn) return@runCatching false
         }
         if (!terminated) return@runCatching false
     }
-    true
+    totalPosts > 0
 }.getOrDefault(false)
 
 private fun readWadBytes(
