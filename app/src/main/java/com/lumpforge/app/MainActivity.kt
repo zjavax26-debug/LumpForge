@@ -3479,6 +3479,8 @@ private fun WadContents(
     resourceFormats: Map<Int, String>,
     textPreview: ArchivePreviewResult?,
     onEditText: (WadLump, ArchivePreviewResult) -> Unit,
+    canEditImage: Boolean,
+    onEditImage: (WadLump) -> Unit,
     canExportArchiveEntry: Boolean,
     canReplaceArchiveEntry: Boolean,
     archiveActionStatus: String?,
@@ -3599,6 +3601,17 @@ private fun WadContents(
                             onClick = { onReplaceArchiveEntry(lump) },
                             modifier = Modifier.weight(1f)
                         ) { Text(lfText("Reemplazar lump")) }
+                    }
+                    if (canEditImage && lumpCategory(lumps, lump.index) in setOf(
+                            "Gráfico / sprite", "Parche gráfico", "Textura PNG", "Textura de piso"
+                        )
+                    ) {
+                        OutlinedButton(
+                            onClick = { onEditImage(lump) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(lfText("Editar imagen / Doom Patch"))
+                        }
                     }
                     if (textPreview?.text != null) {
                         OutlinedButton(
