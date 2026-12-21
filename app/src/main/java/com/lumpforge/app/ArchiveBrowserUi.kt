@@ -6,6 +6,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -26,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -402,6 +405,7 @@ private fun ArchiveFastScrollRail(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ZipArchiveBrowser(
     archive: LumpArchiveIndex,
@@ -415,7 +419,7 @@ internal fun ZipArchiveBrowser(
     audioPlaybackStatus: String?,
     selectedEntryIndices: Set<Int>,
     onToggleEntrySelection: (LumpArchiveEntry) -> Unit,
-    onSelectArchiveEntries: (List<LumpArchiveEntry>) -> Unit,
+    onSelectEntryRange: (List<LumpArchiveEntry>) -> Unit,
     onClearEntrySelection: () -> Unit,
     onExportSelectedEntries: () -> Unit,
     onToggleAudioPlayback: (LumpArchiveEntry) -> Unit,
@@ -431,17 +435,17 @@ internal fun ZipArchiveBrowser(
     pendingEntryIndices: Set<Int> = emptySet()
 ) {
     var searchQuery by remember(archive, currentPrefix) { mutableStateOf("") }
-    var searchWholeArchive by remember(archive, currentPrefix) { mutableStateOf(false) }
     var selectedSort by remember(archive, currentPrefix) { mutableStateOf("name_asc") }
-    var multiSelectMode by remember(archive, currentPrefix) { mutableStateOf(false) }
+    val multiSelectMode = selectedEntryIndices.isNotEmpty()
+    var selectionAnchorEntryIndex by remember(archive) { mutableIntStateOf(-1) }
     var previewExpanded by remember(archive) { mutableStateOf(true) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val rows = remember(
-        archive, currentPrefix, searchQuery, searchWholeArchive, selectedSort
+        archive, currentPrefix, searchQuery, selectedSort
     ) {
-        val sourceRows = if (searchWholeArchive && searchQuery.isNotBlank()) {
+        val sourceRows = if (searchQuery.isNotBlank()) {
             buildArchiveSearchRows(archive)
         } else {
             buildArchiveBrowserRows(archive, currentPrefix)
@@ -473,13 +477,43 @@ internal fun ZipArchiveBrowser(
         }
     }
 
-    val selectableArchiveEntries = remember(archive) {
-        archive.entries.filter {
-            !it.isDirectory && !it.unsafePath &&
-                it.size in 0L..LumpArchiveReader.MAX_SELECTED_ENTRY_BYTES
-        }
-    }
     val selectedCount = selectedEntryIndices.size
+
+    fun toggleEntrySelection(entry: LumpArchiveEntry) {
+        val wasSelected = entry.index in selectedEntryIndices
+        if (!wasSelected && selectedEntryIndices.isEmpty()) {
+            selectionAnchorEntryIndex = entry.index
+        } else if (wasSelected && selectionAnchorEntryIndex == entry.index) {
+            selectionAnchorEntryIndex = selectedEntryIndices.firstOrNull { it != entry.index } ?: -1
+        }
+        onToggleEntrySelection(entry)
+    }
+
+    fun selectEntryRange(entry: LumpArchiveEntry) {
+        val targetPosition = rows.indexOfFirst { it.entry?.index == entry.index }
+        val anchorPosition = rows.indexOfFirst { it.entry?.index == selectionAnchorEntryIndex }
+        val range = if (targetPosition >= 0 && anchorPosition >= 0) {
+            val start = minOf(targetPosition, anchorPosition)
+            val end = maxOf(targetPosition, anchorPosition)
+            rows.subList(start, end + 1).mapNotNull { row ->
+                row.entry?.takeIf { candidate ->
+                    !row.isDirectory && !candidate.unsafePath &&
+                        candidate.size in 0L..LumpArchiveReader.MAX_SELECTED_ENTRY_BYTES
+                }
+            }
+        } else {
+            listOf(entry)
+        }
+        if (selectionAnchorEntryIndex < 0 || anchorPosition < 0) {
+            selectionAnchorEntryIndex = entry.index
+        }
+        onSelectEntryRange(range.ifEmpty { listOf(entry) })
+    }
+
+    fun clearMultiSelection() {
+        selectionAnchorEntryIndex = -1
+        onClearEntrySelection()
+    }
 
     LaunchedEffect(rows) {
         listState.scrollToItem(0)
@@ -571,24 +605,9 @@ internal fun ZipArchiveBrowser(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = { searchWholeArchive = !searchWholeArchive }) {
-                Text(lfText(if (searchWholeArchive) "Buscar en todo el archivo" else "Buscar en esta carpeta"))
-            }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                if (multiSelectMode) {
-                    multiSelectMode = false
-                    onClearEntrySelection()
-                } else {
-                    multiSelectMode = true
-                    onSelectArchiveEntries(selectableArchiveEntries)
-                }
-            }) {
-                Text(lfText(if (multiSelectMode) "Terminar selección" else "Seleccionar"))
-            }
             Box {
                 TextButton(onClick = { sortMenuExpanded = true }) {
                     Text(lfText(when (selectedSort) {
@@ -636,7 +655,7 @@ internal fun ZipArchiveBrowser(
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1
                     )
-                    TextButton(onClick = onClearEntrySelection) {
+                    TextButton(onClick = { clearMultiSelection() }) {
                         Text(lfText("Limpiar"), maxLines = 1)
                     }
                 }
@@ -666,7 +685,7 @@ internal fun ZipArchiveBrowser(
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1
                 )
-                if (searchWholeArchive && searchQuery.isNotBlank()) {
+                if (searchQuery.isNotBlank()) {
                     Text(lfText("Todo el archivo"), style = MaterialTheme.typography.labelSmall)
                 } else if (currentPrefix.isNotEmpty()) {
                     TextButton(onClick = onGoUp) { Text(lfText("Subir nivel")) }
@@ -700,14 +719,19 @@ internal fun ZipArchiveBrowser(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                when {
-                                    row.isDirectory -> onOpenFolder(row.path)
-                                    entry != null && multiSelectMode && canSelect ->
-                                        onToggleEntrySelection(entry)
-                                    entry != null -> onSelectEntry(entry)
+                            .combinedClickable(
+                                onClick = {
+                                    when {
+                                        row.isDirectory -> onOpenFolder(row.path)
+                                        entry != null && multiSelectMode && canSelect ->
+                                            toggleEntrySelection(entry)
+                                        entry != null -> onSelectEntry(entry)
+                                    }
+                                },
+                                onLongClick = {
+                                    if (entry != null && canSelect) selectEntryRange(entry)
                                 }
-                            },
+                            ),
                         color = if (isMultiSelected) MaterialTheme.colorScheme.primaryContainer
                         else if (isActive) MaterialTheme.colorScheme.surfaceContainerHigh
                         else MaterialTheme.colorScheme.surface
@@ -717,37 +741,44 @@ internal fun ZipArchiveBrowser(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            if (multiSelectMode && !row.isDirectory) {
-                                androidx.compose.material3.Checkbox(
-                                    checked = isMultiSelected,
-                                    enabled = canSelect,
-                                    onCheckedChange = {
-                                        if (entry != null && canSelect) onToggleEntrySelection(entry)
-                                    }
-                                )
-                            } else {
-                                Surface(
-                                    modifier = Modifier.size(38.dp),
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (row.unsafePath) MaterialTheme.colorScheme.errorContainer
-                                    else MaterialTheme.colorScheme.surfaceContainerHigh
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        WorkspaceGlyph(
-                                            when {
-                                                row.unsafePath -> "warning"
-                                                row.isDirectory -> "folder"
-                                                else -> when (archiveResourceCategory(row.path)) {
-                                                    "Imagen" -> "image"
-                                                    "Audio", "Música" -> "audio"
-                                                    "Texto" -> "text"
-                                                    "Archivo" -> "archive"
-                                                    else -> "file"
-                                                }
-                                            },
-                                            modifier = Modifier.size(21.dp),
-                                            tint = if (row.unsafePath) MaterialTheme.colorScheme.error
-                                            else MaterialTheme.colorScheme.primary
+                            Surface(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .then(
+                                        if (canSelect && entry != null) {
+                                            Modifier.clickable { toggleEntrySelection(entry) }
+                                        } else Modifier
+                                    ),
+                                shape = RoundedCornerShape(8.dp),
+                                color = when {
+                                    row.unsafePath -> MaterialTheme.colorScheme.errorContainer
+                                    isMultiSelected -> MaterialTheme.colorScheme.primaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    WorkspaceGlyph(
+                                        when {
+                                            row.unsafePath -> "warning"
+                                            row.isDirectory -> "folder"
+                                            else -> when (archiveResourceCategory(row.path)) {
+                                                "Imagen" -> "image"
+                                                "Audio", "Música" -> "audio"
+                                                "Texto" -> "text"
+                                                "Archivo" -> "archive"
+                                                else -> "file"
+                                            }
+                                        },
+                                        modifier = Modifier.size(21.dp),
+                                        tint = if (row.unsafePath) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.primary
+                                    )
+                                    if (isMultiSelected) {
+                                        Text(
+                                            "✓",
+                                            modifier = Modifier.align(Alignment.TopEnd),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                     }
                                 }
