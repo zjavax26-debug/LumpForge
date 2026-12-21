@@ -49,6 +49,17 @@ jobs:
       - name: Run archive regression tests
         run: gradle --no-daemon :app:testReleaseUnitTest
 
+      - name: Upload archive regression test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumpForge-test-reports-${{ github.sha }}
+          path: |
+            app/build/test-results/testReleaseUnitTest/*.xml
+            app/build/reports/tests/testReleaseUnitTest/
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Build signed Release APKs
         run: >
           gradle --no-daemon :app:assembleRelease
