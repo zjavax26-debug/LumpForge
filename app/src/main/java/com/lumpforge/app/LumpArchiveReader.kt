@@ -69,6 +69,7 @@ internal object LumpArchiveReader {
     private const val ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50L
     private const val ZIP_CENTRAL_FILE_HEADER_SIGNATURE = 0x02014b50L
     private const val ZIP_LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50L
+    private const val ZIP_DATA_DESCRIPTOR_SIGNATURE = 0x08074b50L
     private const val ZIP64_END_LOCATOR_SIGNATURE = 0x07064b50L
     private const val ZIP64_END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06064b50L
     private const val ZIP64_EXTRA_FIELD_ID = 0x0001
@@ -387,6 +388,9 @@ internal object LumpArchiveReader {
         val method: Int,
         val dosTime: Int,
         val dosDate: Int,
+        val crc32: Long,
+        val compressedSize32: Long,
+        val uncompressedSize32: Long,
         val nameBytes: ByteArray,
         val extra: ByteArray
     )
@@ -646,17 +650,306 @@ internal object LumpArchiveReader {
      * bounded local-header scan that can recover stored and raw-deflate entries.
      */
     private fun readZip(file: File): LumpArchiveIndex {
-        val centralError = runCatching { readZipCentralDirectory(file) }.exceptionOrNull()
-        if (centralError == null) {
-            return readZipCentralDirectory(file)
+        val centralResult = runCatching { readZipCentralDirectory(file) }
+        return centralResult.getOrElse { centralError ->
+            runCatching { readZipLocalHeaders(file) }.getOrElse { recoveryError ->
+                throw IllegalArgumentException(
+                    (centralError.localizedMessage ?: "The ZIP central directory is invalid.") +
+                        " Local-header recovery also failed: " +
+                        (recoveryError.localizedMessage ?: "unknown ZIP error."),
+                    centralError
+                )
+            }
         }
-        return runCatching { readZipLocalHeaders(file) }.getOrElse { recoveryError ->
-            throw IllegalArgumentException(
-                (centralError.localizedMessage ?: "The ZIP central directory is invalid.") +
-                    " Local-header recovery also failed: " +
-                    (recoveryError.localizedMessage ?: "unknown ZIP error."),
-                centralError
+    }
+
+    private data class DeflateScanResult(
+        val compressedSize: Long,
+        val uncompressedSize: Long,
+        val crc32: Long
+    )
+
+    private fun readZipLocalHeaders(file: File): LumpArchiveIndex {
+        RandomAccessFile(file, "r").use { input ->
+            val fileLength = input.length()
+            require(fileLength >= 30L) {
+                "The ZIP is too short to contain a local file header."
+            }
+            val entries = ArrayList<LumpArchiveEntry>()
+            var cursor = findNextZipLocalHeader(input, 0L)
+            var expandedTotal = 0L
+
+            while (cursor >= 0L) {
+                require(entries.size < MAX_ENTRIES) {
+                    "Local-header recovery found more than " + MAX_ENTRIES + " entries."
+                }
+                val local = readZipLocalHeader(input, cursor)
+                require(local.flags and 0x0001 == 0) {
+                    "Local-header recovery cannot index encrypted ZIP entries."
+                }
+                require(local.nameBytes.isNotEmpty()) {
+                    "Local-header recovery found an entry with an empty name."
+                }
+
+                val zip64Local = readZip64Extra(
+                    local.extra,
+                    local.uncompressedSize32,
+                    local.compressedSize32,
+                    0L,
+                    0
+                )
+                val hasDescriptor = local.flags and 0x0008 != 0
+                var compressedSize = zip64Local[1]
+                var uncompressedSize = zip64Local[0]
+                var crc32 = local.crc32
+                var nextOffset: Long
+
+                if (hasDescriptor) {
+                    val measured = when (local.method) {
+                        ZIP_METHOD_DEFLATED -> scanDeflatedEntry(
+                            input,
+                            local.dataOffset,
+                            fileLength
+                        )
+                        ZIP_METHOD_STORED -> scanStoredEntryWithDescriptor(
+                            input,
+                            local.dataOffset,
+                            fileLength
+                        )
+                        else -> throw IllegalArgumentException(
+                            "Local-header recovery cannot determine the size of compression method " +
+                                local.method + " when a data descriptor is present."
+                        )
+                    }
+                    compressedSize = measured.compressedSize
+                    uncompressedSize = measured.uncompressedSize
+                    crc32 = measured.crc32
+                    nextOffset = readZipDataDescriptorEnd(
+                        input = input,
+                        offset = local.dataOffset + compressedSize,
+                        expectedCompressedSize = compressedSize,
+                        expectedUncompressedSize = uncompressedSize,
+                        expectedCrc32 = crc32,
+                        preferZip64 = local.compressedSize32 == 0xFFFF_FFFFL ||
+                            local.uncompressedSize32 == 0xFFFF_FFFFL ||
+                            local.versionNeeded >= 45
+                    )
+                } else {
+                    require(compressedSize >= 0L && uncompressedSize >= 0L) {
+                        "A local ZIP header has invalid sizes."
+                    }
+                    require(crc32 in 0L..0xFFFF_FFFFL) {
+                        "A local ZIP header has an invalid CRC."
+                    }
+                    nextOffset = local.dataOffset + compressedSize
+                }
+
+                require(compressedSize >= 0L && compressedSize <= fileLength - local.dataOffset) {
+                    "A recovered ZIP entry points outside the archive."
+                }
+                require(uncompressedSize in 0L..MAX_ZIP_ENTRY_BYTES) {
+                    "A recovered ZIP entry exceeds the 256 MB per-entry safety limit."
+                }
+                require(uncompressedSize <= MAX_ZIP_EXPANDED_BYTES - expandedTotal) {
+                    "The recovered ZIP expands beyond the 8 GB safety limit."
+                }
+                if (uncompressedSize >= 1024L * 1024L && compressedSize > 0L) {
+                    require(uncompressedSize.toDouble() / compressedSize.toDouble() <= MAX_COMPRESSION_RATIO) {
+                        "A recovered ZIP entry has an unsafe compression ratio."
+                    }
+                }
+                require(nextOffset <= fileLength) {
+                    "A recovered ZIP entry ends outside the source file."
+                }
+
+                val name = String(local.nameBytes, zipNameCharset(local.flags))
+                val safe = isSafeArchivePath(name)
+                val directory = name.endsWith("/") || name.endsWith("\\")
+                expandedTotal += uncompressedSize
+                entries += LumpArchiveEntry(
+                    index = entries.size,
+                    name = name,
+                    size = uncompressedSize,
+                    isDirectory = directory,
+                    compressedSize = compressedSize,
+                    crc32 = crc32,
+                    unsafePath = !safe,
+                    zipLocalHeaderOffset = cursor,
+                    zipDataOffset = local.dataOffset,
+                    zipCompressionMethod = local.method,
+                    zipGeneralPurposeFlags = local.flags and 0x0008.inv(),
+                    zipRawNameBytes = local.nameBytes,
+                    zipLocalExtra = local.extra,
+                    zipCentralExtra = local.extra,
+                    zipComment = ByteArray(0),
+                    zipDosTime = local.dosTime,
+                    zipDosDate = local.dosDate,
+                    zipVersionMadeBy = local.versionNeeded,
+                    zipVersionNeeded = local.versionNeeded,
+                    zipLocalVersionNeeded = local.versionNeeded,
+                    zipInternalAttributes = 0,
+                    zipExternalAttributes = 0L
+                )
+                cursor = findNextZipLocalHeader(input, nextOffset)
+            }
+
+            require(entries.isNotEmpty()) {
+                "No recoverable ZIP local-file headers were found."
+            }
+            return buildZipIndex(
+                file = file,
+                entriesInPhysicalOrder = entries,
+                archiveComment = ByteArray(0),
+                recovered = true
             )
+        }
+    }
+
+    private fun findNextZipLocalHeader(input: RandomAccessFile, startOffset: Long): Long {
+        val fileLength = input.length()
+        if (startOffset < 0L || startOffset > fileLength - 4L) return -1L
+        val buffer = ByteArray(64 * 1024 + 3)
+        var position = startOffset
+        while (position <= fileLength - 4L) {
+            input.seek(position)
+            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), fileLength - position).toInt())
+            if (count < 4) return -1L
+            for (index in 0..count - 4) {
+                if (readU32LE(buffer, index) == ZIP_LOCAL_FILE_HEADER_SIGNATURE) {
+                    return position + index
+                }
+            }
+            position += (count - 3).toLong()
+        }
+        return -1L
+    }
+
+    private fun scanDeflatedEntry(
+        input: RandomAccessFile,
+        dataOffset: Long,
+        fileLength: Long
+    ): DeflateScanResult {
+        val inflater = Inflater(true)
+        val inputBuffer = ByteArray(32 * 1024)
+        val outputBuffer = ByteArray(32 * 1024)
+        val crc = CRC32()
+        var feedOffset = dataOffset
+        var expanded = 0L
+        try {
+            while (!inflater.finished()) {
+                if (inflater.needsInput()) {
+                    require(feedOffset < fileLength) {
+                        "A deflated entry ended before its data stream finished."
+                    }
+                    input.seek(feedOffset)
+                    val count = input.read(inputBuffer, 0, minOf(inputBuffer.size.toLong(), fileLength - feedOffset).toInt())
+                    require(count > 0) { "A deflated entry has no compressed data." }
+                    inflater.setInput(inputBuffer, 0, count)
+                    feedOffset += count.toLong()
+                }
+
+                val decoded = inflater.inflate(outputBuffer)
+                if (decoded > 0) {
+                    expanded += decoded.toLong()
+                    require(expanded <= MAX_ZIP_ENTRY_BYTES) {
+                        "A recovered ZIP entry exceeds the 256 MB per-entry safety limit."
+                    }
+                    crc.update(outputBuffer, 0, decoded)
+                } else if (inflater.needsDictionary()) {
+                    throw IllegalArgumentException("A recovered ZIP entry requires a preset dictionary.")
+                } else if (!inflater.needsInput() && !inflater.finished()) {
+                    throw IllegalArgumentException("A deflated ZIP entry made no progress.")
+                }
+                require(expanded <= MAX_ZIP_ENTRY_BYTES) {
+                    "A recovered ZIP entry exceeds the 256 MB per-entry safety limit."
+                }
+            }
+            val compressed = inflater.bytesRead
+            require(compressed > 0L && compressed <= fileLength - dataOffset) {
+                "A recovered deflate stream has an invalid compressed length."
+            }
+            return DeflateScanResult(compressed, expanded, crc.value)
+        } catch (error: java.util.zip.DataFormatException) {
+            throw IllegalArgumentException("A recovered deflate stream is damaged.", error)
+        } finally {
+            inflater.end()
+        }
+    }
+
+    private fun scanStoredEntryWithDescriptor(
+        input: RandomAccessFile,
+        dataOffset: Long,
+        fileLength: Long
+    ): DeflateScanResult {
+        val crc = CRC32()
+        val buffer = ByteArray(64 * 1024)
+        var position = dataOffset
+        var rolling = 0
+
+        while (position < fileLength) {
+            input.seek(position)
+            val value = input.read()
+            if (value < 0) break
+            crc.update(value)
+            rolling = (rolling ushr 8) or (value shl 24)
+            position++
+            if (rolling == ZIP_DATA_DESCRIPTOR_SIGNATURE.toInt()) {
+                val dataLength = position - dataOffset - 4L
+                if (dataLength < 0L || position > fileLength - 12L) continue
+                val saved = input.filePointer
+                val descriptorCrc = readU32LE(input)
+                val compressed = readU32LE(input)
+                val uncompressed = readU32LE(input)
+                input.seek(saved)
+                if (descriptorCrc == crc.value &&
+                    compressed == dataLength &&
+                    uncompressed == dataLength
+                ) {
+                    return DeflateScanResult(dataLength, dataLength, crc.value)
+                }
+            }
+        }
+        throw IllegalArgumentException("A stored ZIP entry's data descriptor could not be located.")
+    }
+
+    private fun readZipDataDescriptorEnd(
+        input: RandomAccessFile,
+        offset: Long,
+        expectedCompressedSize: Long,
+        expectedUncompressedSize: Long,
+        expectedCrc32: Long,
+        preferZip64: Boolean
+    ): Long {
+        require(offset >= 0L && offset <= input.length() - 12L) {
+            "A ZIP data descriptor is incomplete."
+        }
+        val saved = input.filePointer
+        try {
+            input.seek(offset)
+            val first = readU32LE(input)
+            val hasSignature = first == ZIP_DATA_DESCRIPTOR_SIGNATURE
+            val descriptorStart = if (hasSignature) offset + 4L else offset
+
+            fun matches(zip64: Boolean): Long? {
+                input.seek(descriptorStart)
+                val crc = readU32LE(input)
+                val compressed = if (zip64) readU64LE(input) else readU32LE(input)
+                val uncompressed = if (zip64) readU64LE(input) else readU32LE(input)
+                if (crc != expectedCrc32 ||
+                    compressed != expectedCompressedSize ||
+                    uncompressed != expectedUncompressedSize
+                ) return null
+                return input.filePointer
+            }
+
+            val candidates = if (preferZip64) listOf(true, false) else listOf(false, true)
+            for (zip64 in candidates) {
+                val end = runCatching { matches(zip64) }.getOrNull()
+                if (end != null && end <= input.length()) return end
+            }
+            throw IllegalArgumentException("The ZIP data descriptor does not match its compressed data.")
+        } finally {
+            input.seek(saved)
         }
     }
 
@@ -846,7 +1139,9 @@ internal object LumpArchiveReader {
         val method = readU16LE(input)
         val dosTime = readU16LE(input)
         val dosDate = readU16LE(input)
-        input.skipBytes(12) // CRC and local 32-bit sizes
+        val crc32 = readU32LE(input)
+        val compressedSize32 = readU32LE(input)
+        val uncompressedSize32 = readU32LE(input)
         val nameLength = readU16LE(input)
         val extraLength = readU16LE(input)
         val variableLength = nameLength.toLong() + extraLength.toLong()
@@ -873,6 +1168,9 @@ internal object LumpArchiveReader {
             method = method,
             dosTime = dosTime,
             dosDate = dosDate,
+            crc32 = crc32,
+            compressedSize32 = compressedSize32,
+            uncompressedSize32 = uncompressedSize32,
             nameBytes = nameBytes,
             extra = extra
         )
@@ -972,6 +1270,12 @@ internal object LumpArchiveReader {
         require(high <= 0x7FFF_FFFFL) { "A ZIP64 value exceeds the supported signed file range." }
         return (high shl 32) or low
     }
+
+    private fun readU32LE(bytes: ByteArray, offset: Int): Long =
+        (bytes[offset].toLong() and 0xFFL) or
+            ((bytes[offset + 1].toLong() and 0xFFL) shl 8) or
+            ((bytes[offset + 2].toLong() and 0xFFL) shl 16) or
+            ((bytes[offset + 3].toLong() and 0xFFL) shl 24)
 
     private fun readU16LE(bytes: ByteArray, offset: Int): Int =
         (bytes[offset].toInt() and 0xFF) or
