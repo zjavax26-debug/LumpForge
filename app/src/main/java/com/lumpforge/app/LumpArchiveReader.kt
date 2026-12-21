@@ -882,28 +882,37 @@ internal object LumpArchiveReader {
         fileLength: Long
     ): DeflateScanResult {
         val crc = CRC32()
-        val buffer = ByteArray(64 * 1024)
-        var position = dataOffset
+        val pending = ByteArray(4)
+        var bytesRead = 0L
         var rolling = 0
 
-        while (position < fileLength) {
-            input.seek(position)
+        while (dataOffset + bytesRead < fileLength) {
+            input.seek(dataOffset + bytesRead)
             val value = input.read()
             if (value < 0) break
-            crc.update(value)
+            val slot = (bytesRead % 4L).toInt()
+            val outgoing = pending[slot].toInt() and 0xFF
+            pending[slot] = value.toByte()
             rolling = (rolling ushr 8) or (value shl 24)
-            position++
-            if (rolling == ZIP_DATA_DESCRIPTOR_SIGNATURE.toInt()) {
-                val dataLength = position - dataOffset - 4L
-                if (dataLength < 0L || position > fileLength - 12L) continue
+            if (bytesRead >= 4L) crc.update(outgoing)
+            bytesRead++
+
+            if (bytesRead >= 4L && rolling == ZIP_DATA_DESCRIPTOR_SIGNATURE.toInt()) {
+                val dataLength = bytesRead - 4L
+                val descriptorStart = dataOffset + bytesRead
+                if (descriptorStart > fileLength - 12L) continue
                 val saved = input.filePointer
-                val descriptorCrc = readU32LE(input)
-                val compressed = readU32LE(input)
-                val uncompressed = readU32LE(input)
+                val descriptor = runCatching {
+                    val descriptorCrc = readU32LE(input)
+                    val compressed = readU32LE(input)
+                    val uncompressed = readU32LE(input)
+                    Triple(descriptorCrc, compressed, uncompressed)
+                }.getOrNull()
                 input.seek(saved)
-                if (descriptorCrc == crc.value &&
-                    compressed == dataLength &&
-                    uncompressed == dataLength
+                if (descriptor != null &&
+                    descriptor.first == crc.value &&
+                    descriptor.second == dataLength &&
+                    descriptor.third == dataLength
                 ) {
                     return DeflateScanResult(dataLength, dataLength, crc.value)
                 }
