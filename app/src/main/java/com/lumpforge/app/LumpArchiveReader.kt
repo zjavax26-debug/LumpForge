@@ -424,7 +424,8 @@ internal object LumpArchiveReader {
         val totalEntries16 = readU16LE(input).toLong()
         val centralSize32 = readU32LE(input)
         val centralOffset32 = readU32LE(input)
-        input.skipBytes(2) // comment length
+        val archiveCommentLength = readU16LE(input)
+        val archiveComment = ByteArray(archiveCommentLength).also { input.readFully(it) }
 
         require(diskNumber == 0 && centralDirectoryDisk == 0) {
             "Multi-disk ZIP archives are not supported."
@@ -1299,12 +1300,6 @@ internal object LumpArchiveReader {
         require(high <= 0x7FFF_FFFFL) { "A ZIP64 value exceeds the supported signed file range." }
         return (high shl 32) or low
     }
-
-    private fun readU32LE(bytes: ByteArray, offset: Int): Long =
-        (bytes[offset].toLong() and 0xFFL) or
-            ((bytes[offset + 1].toLong() and 0xFFL) shl 8) or
-            ((bytes[offset + 2].toLong() and 0xFFL) shl 16) or
-            ((bytes[offset + 3].toLong() and 0xFFL) shl 24)
 
     private fun readU16LE(bytes: ByteArray, offset: Int): Int =
         (bytes[offset].toInt() and 0xFF) or
