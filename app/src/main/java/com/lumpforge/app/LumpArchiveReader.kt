@@ -1115,7 +1115,9 @@ internal object LumpArchiveReader {
             }
 
             require(input.filePointer == directoryEnd) {
-                "The ZIP central directory length does not match its declared size."
+                "The ZIP central directory length does not match its declared size. " +
+                    "Parsed through ${input.filePointer - centralStart} bytes; " +
+                    "declared ${end.centralDirectorySize} bytes."
             }
             return buildZipIndex(
                 file = file,
