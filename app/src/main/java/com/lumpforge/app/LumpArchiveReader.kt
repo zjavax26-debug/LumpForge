@@ -815,8 +815,11 @@ internal object LumpArchiveReader {
             val count = input.read(buffer, 0, minOf(buffer.size.toLong(), fileLength - position).toInt())
             if (count < 4) return -1L
             for (index in 0..count - 4) {
-                if (readU32LE(buffer, index) == ZIP_LOCAL_FILE_HEADER_SIGNATURE) {
-                    return position + index
+                when (readU32LE(buffer, index)) {
+                    ZIP_LOCAL_FILE_HEADER_SIGNATURE -> return position + index
+                    ZIP_CENTRAL_FILE_HEADER_SIGNATURE,
+                    ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE,
+                    ZIP64_END_OF_CENTRAL_DIRECTORY_SIGNATURE -> return -1L
                 }
             }
             position += (count - 3).toLong()
@@ -1055,6 +1058,23 @@ internal object LumpArchiveReader {
                     expectedFlags = flags,
                     expectedMethod = method
                 )
+                require(localHeader.nameBytes.contentEquals(nameBytes)) {
+                    "ZIP local and central entry names do not match."
+                }
+                if (flags and 0x0008 == 0) {
+                    val localZip64 = readZip64Extra(
+                        localHeader.extra,
+                        localHeader.uncompressedSize32,
+                        localHeader.compressedSize32,
+                        0L,
+                        0
+                    )
+                    require(localHeader.crc32 == crc32 &&
+                        localZip64[0] == uncompressedSize &&
+                        localZip64[1] == compressedSize) {
+                        "ZIP local and central sizes or CRC values do not match."
+                    }
+                }
                 require(localHeader.dataOffset <= input.length() &&
                     compressedSize <= input.length() - localHeader.dataOffset) {
                     "The compressed ZIP entry points outside the archive."
