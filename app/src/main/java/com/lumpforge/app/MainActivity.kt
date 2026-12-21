@@ -505,11 +505,9 @@ private fun LumpForgeApp(
         activeWorkspaceTabId = "home"
         openedWad = null
         openedZip = null
-        selectedEntry = null
         selectedArchiveEntry = null
         zipFolderPrefix = ""
         largeCurrentFolder = null
-        currentFolder = rootFolder
     }
 
     fun openArchiveTab(entry: BrowserEntry) {
@@ -563,6 +561,11 @@ private fun LumpForgeApp(
             zipLoadError = "Esta pestaña tiene cambios pendientes. Guárdalos o descártalos desde el menú lateral antes de cerrarla."
             return
         }
+        val cached = zipArchivesByTab[tabId]
+        zipArchivesByTab = zipArchivesByTab - tabId
+        if (cached?.ownedCacheFile != null &&
+            zipArchivesByTab.values.none { it.ownedCacheFile == cached.ownedCacheFile }
+        ) cached.ownedCacheFile.delete()
         openWorkspaceTabs = openWorkspaceTabs.filterNot { it.id == tabId }
         if (activeWorkspaceTabId == tabId) returnToHomeTab()
     }
@@ -1925,108 +1928,6 @@ private fun LumpForgeApp(
         }
     }
 
-    val folderPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            var hasPersistentReadGrant = false
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-            } catch (_: SecurityException) {
-                runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                }
-            }
-            hasPersistentReadGrant = context.contentResolver.persistedUriPermissions.any {
-                it.uri == uri && it.isReadPermission
-            }
-
-            val previousUri = workspacePreferences.getString("normal_folder_uri", null)
-            if (hasPersistentReadGrant) {
-                workspacePreferences.edit().putString("normal_folder_uri", uri.toString()).apply()
-
-                if (!previousUri.isNullOrBlank() && previousUri != uri.toString()) {
-                    val oldUri = Uri.parse(previousUri)
-                    val oldGrant = context.contentResolver.persistedUriPermissions.firstOrNull {
-                        it.uri == oldUri
-                    }
-                    if (oldGrant != null) {
-                        var oldFlags = 0
-                        if (oldGrant.isReadPermission) {
-                            oldFlags = oldFlags or Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        }
-                        if (oldGrant.isWritePermission) {
-                            oldFlags = oldFlags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                        }
-                        if (oldFlags != 0) {
-                            runCatching {
-                                context.contentResolver.releasePersistableUriPermission(oldUri, oldFlags)
-                            }
-                        }
-                    }
-                }
-            } else {
-                // This provider did not offer a persistable grant. Keep access for this session,
-                // but don't claim the folder can be restored after the app is closed.
-                previewMessage = "Este proveedor no permite recordar el acceso a la carpeta. El acceso actual seguirá activo hasta cerrar la app."
-            }
-
-            val folder = DocumentFile.fromTreeUri(context, uri)
-            rootFolder = folder
-            currentFolder = folder
-            selectedEntry = null
-            openedWad = null
-            wadArchive = null
-            openedZip = null
-            activeWorkspaceTabId = "home"
-            openWorkspaceTabs = emptyList()
-        }
-    }
-
-    LaunchedEffect(currentFolder) {
-        val folder = currentFolder
-        if (folder == null) {
-            entries = emptyList()
-            return@LaunchedEffect
-        }
-
-        isLoading = true
-        loadError = null
-        selectedEntry = null
-
-        try {
-            val children = withContext(Dispatchers.IO) {
-                folder.listFiles()
-                    .map { file ->
-                        BrowserEntry(
-                            document = file,
-                            name = file.name ?: "Archivo sin nombre",
-                            isDirectory = file.isDirectory,
-                            size = file.length(),
-                            mimeType = file.type
-                        )
-                    }
-                    .sortedWith(
-                        compareByDescending<BrowserEntry> { it.isDirectory }
-                            .thenBy { it.name.lowercase(Locale.ROOT) }
-                    )
-            }
-            entries = children
-        } catch (error: Exception) {
-            entries = emptyList()
-            loadError = error.localizedMessage ?: "No se pudo leer el contenido."
-        } finally {
-            isLoading = false
-        }
-    }
-
     LaunchedEffect(openedWad?.document?.uri?.toString(), openedWad?.directFile?.absolutePath) {
         val wad = openedWad
         if (wad == null) {
@@ -2636,100 +2537,30 @@ private fun LumpForgeApp(
                 )
             }
             if (openedWad != null || openedZip != null) {
-                Row(
+                Text(
+                    lfText(
+                        wadArchive?.let { "${it.format} · ${it.lumps.size} recursos" }
+                            ?: zipArchive?.let { "PK3/ZIP · ${it.entries.size} recursos" }
+                            ?: "Leyendo archivo…"
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            returnToHomeTab()
-                            wadArchive = null
-                            selectedLump = null
-                            zipArchive = null
-                            loadError = null
-                        }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Canvas(modifier = Modifier.size(18.dp)) {
-                                val stroke = 2.dp.toPx()
-                                val midY = size.height / 2f
-                                drawLine(
-                                    color = androidx.compose.ui.graphics.Color.Black,
-                                    start = Offset(size.width * 0.88f, midY),
-                                    end = Offset(size.width * 0.18f, midY),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                                drawLine(
-                                    color = androidx.compose.ui.graphics.Color.Black,
-                                    start = Offset(size.width * 0.18f, midY),
-                                    end = Offset(size.width * 0.48f, midY - size.height * 0.30f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                                drawLine(
-                                    color = androidx.compose.ui.graphics.Color.Black,
-                                    start = Offset(size.width * 0.18f, midY),
-                                    end = Offset(size.width * 0.48f, midY + size.height * 0.30f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                            Text(lfText("Volver"))
-                        }
-                    }
-                    Text(
-                        lfText(
-                            wadArchive?.let { "${it.format} · ${it.lumps.size} recursos" }
-                                ?: zipArchive?.let { "PK3/ZIP · ${it.entries.size} recursos" }
-                                ?: "Leyendo archivo…"
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                HorizontalDivider()
-            } else if (rootFolder != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val parent = currentFolder?.parentFile
-                            if (parent != null) currentFolder = parent
-                            else currentFolder = rootFolder
-                        },
-                        enabled = currentFolder?.uri != rootFolder?.uri
-                    ) {
-                        Text(lfText("↑  Arriba"))
-                    }
-                    Text(
-                        lfText("${entries.size} elementos"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { folderPicker.launch(null) }) {
-                        Text(lfText("Cambiar"))
-                    }
-                }
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 HorizontalDivider()
             }
 
             when {
-                activeWorkspaceTabId == "home" && largeFileModeEnabled -> LargeFileHome(
+                activeWorkspaceTabId == "home" -> LargeFileHome(
                     entries = largeEntries,
                     currentFolder = largeCurrentFolder,
                     isLoading = isLoadingLargeEntries,
                     onNavigate = { largeCurrentFolder = it },
-                    onUp = { largeCurrentFolder = largeCurrentFolder?.parentFile },
+                    onUp = { largeCurrentFolder = parentLargeFolder(context, largeCurrentFolder) },
                     onOpenArchive = { openArchiveTab(it) }
                 )
 
@@ -2821,10 +2652,6 @@ private fun LumpForgeApp(
                         zipLoadError = null
                         openArchiveImageEditor(entry)
                     }
-                )
-
-                rootFolder == null && activeWorkspaceTabId == "home" -> EmptyFolderState(
-                    onChooseFolder = { folderPicker.launch(null) }
                 )
 
                 isLoading -> Box(
@@ -2942,73 +2769,6 @@ private fun LumpForgeApp(
                     Text(lfText("No se pudo cargar el directorio WAD."))
                 }
 
-                entries.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        lfText("Esta carpeta está vacía."),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                else -> Row(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        state = browserListState
-                    ) {
-                        items(entries, key = { it.document.uri.toString() }) { entry ->
-                            FileRow(
-                                entry = entry,
-                                selected = selectedEntry?.document?.uri == entry.document.uri,
-                                onClick = {
-                                    if (entry.isDirectory) {
-                                        currentFolder = entry.document
-                                    } else if (entry.name.substringAfterLast('.', "")
-                                            .lowercase(Locale.ROOT) in setOf("wad", "pk3", "zip")) {
-                                        openArchiveTab(entry)
-                                    } else {
-                                        selectedEntry = entry
-                                    }
-                                }
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                        }
-                    }
-                    FastScrollbar(browserListState)
-                }
-            }
-
-            selectedEntry?.let { entry ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(lfText("Archivo seleccionado"), fontWeight = FontWeight.SemiBold)
-                        Text(lfText(entry.name), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            lfText("${formatSize(entry.size)} · ${entry.mimeType ?: "Tipo desconocido"}"),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        if (entry.name.substringAfterLast('.', "").equals("wad", true)) {
-                            Text(
-                                lfText("Toca el archivo para explorar sus recursos internos."),
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
     }
