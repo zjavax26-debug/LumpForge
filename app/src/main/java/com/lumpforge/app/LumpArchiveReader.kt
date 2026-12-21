@@ -50,7 +50,8 @@ internal data class LumpArchiveIndex(
     val duplicates: List<LumpArchiveDuplicate>,
     val expandedSize: Long,
     val archiveComment: ByteArray = ByteArray(0),
-    val recoveredFromLocalHeaders: Boolean = false
+    val recoveredFromLocalHeaders: Boolean = false,
+    val recoveryReason: String? = null
 ) {
     val duplicateEntryCount: Int get() = duplicates.sumOf { it.entryIndices.size - 1 }
 }
@@ -653,7 +654,7 @@ internal object LumpArchiveReader {
     private fun readZip(file: File): LumpArchiveIndex {
         val centralResult = runCatching { readZipCentralDirectory(file) }
         return centralResult.getOrElse { centralError ->
-            runCatching { readZipLocalHeaders(file) }.getOrElse { recoveryError ->
+            runCatching { readZipLocalHeaders(file, centralError.localizedMessage) }.getOrElse { recoveryError ->
                 throw IllegalArgumentException(
                     (centralError.localizedMessage ?: "The ZIP central directory is invalid.") +
                         " Local-header recovery also failed: " +
@@ -670,7 +671,7 @@ internal object LumpArchiveReader {
         val crc32: Long
     )
 
-    private fun readZipLocalHeaders(file: File): LumpArchiveIndex {
+    private fun readZipLocalHeaders(file: File, recoveryReason: String?): LumpArchiveIndex {
         RandomAccessFile(file, "r").use { input ->
             val fileLength = input.length()
             require(fileLength >= 30L) {
@@ -801,7 +802,8 @@ internal object LumpArchiveReader {
                 file = file,
                 entriesInPhysicalOrder = entries,
                 archiveComment = ByteArray(0),
-                recovered = true
+                recovered = true,
+                recoveryReason = recoveryReason
             )
         }
     }
@@ -1214,7 +1216,8 @@ internal object LumpArchiveReader {
         file: File,
         entriesInPhysicalOrder: List<LumpArchiveEntry>,
         archiveComment: ByteArray,
-        recovered: Boolean
+        recovered: Boolean,
+        recoveryReason: String? = null
     ): LumpArchiveIndex {
         val physicalDuplicateGroups = LinkedHashMap<String, MutableList<Int>>()
         var expandedTotal = 0L
@@ -1250,7 +1253,8 @@ internal object LumpArchiveReader {
                 },
             expandedSize = expandedTotal,
             archiveComment = archiveComment,
-            recoveredFromLocalHeaders = recovered
+            recoveredFromLocalHeaders = recovered,
+            recoveryReason = recoveryReason
         )
     }
 
