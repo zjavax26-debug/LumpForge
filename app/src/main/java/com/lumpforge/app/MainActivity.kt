@@ -2781,8 +2781,8 @@ private fun LumpForgeApp(
                             selectedArchiveEntryIndices + entry.index
                         }
                     },
-                    onSelectArchiveEntries = { archiveEntries ->
-                        selectedArchiveEntryIndices = archiveEntries.map { it.index }.toSet()
+                    onSelectEntryRange = { archiveEntries ->
+                        selectedArchiveEntryIndices = selectedArchiveEntryIndices + archiveEntries.map { it.index }
                     },
                     onClearEntrySelection = { selectedArchiveEntryIndices = emptySet() },
                     onExportSelectedEntries = { startZipBatchExport() },
