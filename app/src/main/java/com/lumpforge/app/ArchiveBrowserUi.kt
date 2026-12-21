@@ -521,39 +521,53 @@ internal fun ZipArchiveBrowser(
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Card(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     "PK3 / ZIP · " + formatSize(archive.fileSize),
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1
                 )
                 Text(
                     lfText("Archivos: ") + archive.entries.count { !it.isDirectory } +
-                        " · " + lfText("Grupos duplicados: ") + archive.duplicates.size +
                         " · " + formatSize(archive.expandedSize) + " " + lfText("descomprimido"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
-                if (archive.duplicateEntryCount > 0) {
-                    Text(
-                        archive.duplicateEntryCount.toString() + " · " +
-                            lfText("Las entradas repetidas se conservan como recursos separados."),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+            }
+            if (archive.duplicates.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        WorkspaceGlyph(
+                            "warning",
+                            modifier = Modifier.size(15.dp),
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Text(
+                            archive.duplicates.size.toString() + " " + lfText("grupos duplicados"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
 
         OutlinedTextField(
             value = searchQuery,
@@ -734,14 +748,14 @@ internal fun ZipArchiveBrowser(
                                     entry != null -> onSelectEntry(entry)
                                 }
                             },
-                        color = if (isMultiSelected) MaterialTheme.colorScheme.tertiaryContainer
-                        else if (isActive) MaterialTheme.colorScheme.secondaryContainer
+                        color = if (isMultiSelected) MaterialTheme.colorScheme.primaryContainer
+                        else if (isActive) MaterialTheme.colorScheme.surfaceContainerHigh
                         else MaterialTheme.colorScheme.surface
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             if (multiSelectMode && !row.isDirectory) {
                                 androidx.compose.material3.Checkbox(
@@ -752,13 +766,38 @@ internal fun ZipArchiveBrowser(
                                     }
                                 )
                             } else {
-                                Text(if (row.isDirectory) "📁" else if (row.unsafePath) "⚠️" else "📄")
+                                Surface(
+                                    modifier = Modifier.size(38.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (row.unsafePath) MaterialTheme.colorScheme.errorContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        WorkspaceGlyph(
+                                            when {
+                                                row.unsafePath -> "warning"
+                                                row.isDirectory -> "folder"
+                                                else -> when (archiveResourceCategory(row.path)) {
+                                                    "Imagen" -> "image"
+                                                    "Audio", "Música" -> "audio"
+                                                    "Texto" -> "text"
+                                                    "Archivo" -> "archive"
+                                                    else -> "file"
+                                                }
+                                            },
+                                            modifier = Modifier.size(21.dp),
+                                            tint = if (row.unsafePath) MaterialTheme.colorScheme.error
+                                            else MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     row.name,
                                     maxLines = 1,
-                                    style = MaterialTheme.typography.bodyLarge
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     if (row.isDirectory) lfText("Carpeta")
@@ -768,24 +807,38 @@ internal fun ZipArchiveBrowser(
                                     maxLines = 1,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (row.unsafePath) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             if (entry != null && entry.index in pendingEntryIndices) {
-                                Text(
-                                    lfText("Modificado"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        lfText("Modificado"),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                            if (!row.isDirectory && row.duplicateCount > 1) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer
+                                ) {
+                                    Text(
+                                        lfText("Duplicado") + " " + row.duplicateOrdinal + "/" + row.duplicateCount,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                }
                             }
                             if (row.isDirectory) {
                                 Text("›", color = MaterialTheme.colorScheme.primary)
-                            } else if (row.duplicateOrdinal > 1 && !searchWholeArchive) {
-                                Text(
-                                    lfText("Duplicado"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
                             }
                         }
                     }
@@ -808,7 +861,7 @@ internal fun ZipArchiveBrowser(
                     .fillMaxWidth()
                     .padding(10.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
             ) {
                 Column(
