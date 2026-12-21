@@ -9,7 +9,6 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.util.Calendar
 import java.util.Locale
 import java.util.zip.CRC32
 import java.util.zip.Deflater
@@ -694,21 +693,6 @@ internal object LumpArchiveFileWriter {
             total += count.toLong()
         }
         return total
-    }
-
-    private fun zipDosTimestamp(epochMillis: Long): ZipDosTimestamp {
-        val calendar = Calendar.getInstance().apply {
-            timeInMillis = if (epochMillis >= 0L) epochMillis else 315532800000L
-        }
-        val year = calendar.get(Calendar.YEAR).coerceIn(1980, 2107)
-        val month = calendar.get(Calendar.MONTH) + 1
-        val day = calendar.get(Calendar.DAY_OF_MONTH)
-        val hour = calendar.get(Calendar.HOUR_OF_DAY)
-        val minute = calendar.get(Calendar.MINUTE)
-        val second = calendar.get(Calendar.SECOND)
-        val dosTime = (hour shl 11) or (minute shl 5) or (second / 2)
-        val dosDate = ((year - 1980) shl 9) or (month shl 5) or day
-        return ZipDosTimestamp(dosTime, dosDate)
     }
 
     private fun writeZipLocalHeader(output: OutputStream, record: ZipOutputRecord) {
