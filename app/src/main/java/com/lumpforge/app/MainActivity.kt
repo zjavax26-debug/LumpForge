@@ -514,6 +514,18 @@ private fun LumpForgeApp(
         largeCurrentFolder = null
     }
 
+    fun returnToPreviousFolder() {
+        val activeTab = openWorkspaceTabs.firstOrNull { it.id == activeWorkspaceTabId }
+        val parent = activeTab?.entry?.directFile?.parentFile
+        if (parent != null) largeCurrentFolder = parent
+        activeWorkspaceTabId = "home"
+        openedWad = null
+        openedZip = null
+        selectedArchiveEntry = null
+        selectedArchiveEntryIndices = emptySet()
+        zipFolderPrefix = ""
+    }
+
     fun openArchiveTab(entry: BrowserEntry) {
         val extension = entry.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if (extension !in setOf("wad", "pk3", "zip")) return
@@ -2486,7 +2498,14 @@ private fun LumpForgeApp(
         when {
             drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
             topMenuExpanded -> topMenuExpanded = false
-            activeWorkspaceTabId != "home" -> returnToHomeTab()
+            openedZip != null && zipFolderPrefix.isNotBlank() -> {
+                zipFolderPrefix = zipFolderPrefix
+                    .trimEnd('/')
+                    .substringBeforeLast('/', "")
+                    .let { if (it.isEmpty()) "" else "$it/" }
+                selectedArchiveEntry = null
+            }
+            activeWorkspaceTabId != "home" -> returnToPreviousFolder()
             largeCurrentFolder != null -> largeCurrentFolder = parentLargeFolder(context, largeCurrentFolder)
             else -> showExitConfirmation = true
         }
@@ -4470,37 +4489,6 @@ private fun MapPreviewCanvas(
 }
 
 @Composable
-private fun EmptyFolderState(onChooseFolder: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(28.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(lfText("Explora tus archivos"), style = MaterialTheme.typography.headlineSmall)
-            Text(
-                lfText("Elige una carpeta para comenzar a explorar WAD, PK3, ZIP y otros recursos de juegos."),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(onClick = onChooseFolder) {
-                Text(lfText("Seleccionar carpeta"))
-            }
-            Text(
-                lfText("LumpForge solo accederá a la carpeta que autorices."),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-
-@Composable
 private fun FastScrollbar(
     listState: LazyListState,
     modifier: Modifier = Modifier
@@ -4561,55 +4549,6 @@ private fun FastScrollbar(
         )
     }
 }
-
-@Composable
-private fun FileRow(
-    entry: BrowserEntry,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val background = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = background
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(lfText(if (entry.isDirectory) "📁" else fileGlyph(entry.name)))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    lfText(entry.name),
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    lfText(if (entry.isDirectory) "Carpeta" else formatSize(entry.size)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (selected) {
-                Text(lfText("Seleccionado"), style = MaterialTheme.typography.labelSmall)
-            } else if (entry.isDirectory) {
-                Text(lfText("›"), style = MaterialTheme.typography.titleLarge)
-            } else if (entry.name.substringAfterLast('.', "").equals("wad", true)) {
-                Text(lfText("Abrir"), style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-
 
 private fun nextSafBackupName(parent: DocumentFile, originalName: String): String {
     val first = originalName + ".bk"
