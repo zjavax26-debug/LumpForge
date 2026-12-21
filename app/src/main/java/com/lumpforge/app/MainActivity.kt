@@ -4768,7 +4768,8 @@ private fun detectWadResourceFormats(
                 header.size >= 2 && header[0] == 0xFF.toByte() &&
                     (header[1].toInt() and 0xF6) == 0xF0 -> "AAC"
                 header.size >= 2 && header[0] == 'B'.code.toByte() && header[1] == 'M'.code.toByte() -> "BMP"
-                header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "MUS\\u001A" -> "MUS"
+                header.size >= 4 && String(header, 0, 3, Charsets.US_ASCII) == "MUS" &&
+                    header[3] == 0x1A.toByte() -> "MUS"
                 header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "MThd" -> "MIDI"
                 header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "OggS" -> "OGG"
                 header.size >= 3 && String(header, 0, 3, Charsets.US_ASCII) == "ID3" -> "MP3"
