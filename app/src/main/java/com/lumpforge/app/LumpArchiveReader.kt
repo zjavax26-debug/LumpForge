@@ -20,8 +20,20 @@ internal data class LumpArchiveEntry(
     val unsafePath: Boolean = false,
     val zipDuplicate: Boolean = false,
     val zipLocalHeaderOffset: Long? = null,
+    val zipDataOffset: Long? = null,
     val zipCompressionMethod: Int = -1,
-    val zipGeneralPurposeFlags: Int = 0
+    val zipGeneralPurposeFlags: Int = 0,
+    val zipRawNameBytes: ByteArray? = null,
+    val zipLocalExtra: ByteArray = ByteArray(0),
+    val zipCentralExtra: ByteArray = ByteArray(0),
+    val zipComment: ByteArray = ByteArray(0),
+    val zipDosTime: Int = 0,
+    val zipDosDate: Int = 0,
+    val zipVersionMadeBy: Int = 20,
+    val zipVersionNeeded: Int = 20,
+    val zipLocalVersionNeeded: Int = 20,
+    val zipInternalAttributes: Int = 0,
+    val zipExternalAttributes: Long = 0L
 )
 
 internal data class LumpArchiveDuplicate(
@@ -36,7 +48,9 @@ internal data class LumpArchiveIndex(
     val fileSize: Long,
     val entries: List<LumpArchiveEntry>,
     val duplicates: List<LumpArchiveDuplicate>,
-    val expandedSize: Long
+    val expandedSize: Long,
+    val archiveComment: ByteArray = ByteArray(0),
+    val recoveredFromLocalHeaders: Boolean = false
 ) {
     val duplicateEntryCount: Int get() = duplicates.sumOf { it.entryIndices.size - 1 }
 }
@@ -360,7 +374,21 @@ internal object LumpArchiveReader {
         val entryCount: Long,
         val centralDirectorySize: Long,
         val centralDirectoryOffset: Long,
-        val endRecordOffset: Long
+        val centralDirectoryEndOffset: Long,
+        val endRecordOffset: Long,
+        val archiveComment: ByteArray
+    )
+
+    private data class ZipLocalHeader(
+        val localOffset: Long,
+        val dataOffset: Long,
+        val versionNeeded: Int,
+        val flags: Int,
+        val method: Int,
+        val dosTime: Int,
+        val dosDate: Int,
+        val nameBytes: ByteArray,
+        val extra: ByteArray
     )
 
     private fun findZipEndDirectory(input: RandomAccessFile): ZipEndDirectory {
@@ -406,7 +434,14 @@ internal object LumpArchiveReader {
             require(entriesOnDisk == totalEntries16) {
                 "The ZIP central directory spans multiple disks."
             }
-            return ZipEndDirectory(totalEntries16, centralSize32, centralOffset32, endOffset)
+            return ZipEndDirectory(
+                entryCount = totalEntries16,
+                centralDirectorySize = centralSize32,
+                centralDirectoryOffset = centralOffset32,
+                centralDirectoryEndOffset = endOffset,
+                endRecordOffset = endOffset,
+                archiveComment = archiveComment
+            )
         }
 
         require(endOffset >= 20L) { "The ZIP64 locator is missing." }
@@ -443,10 +478,12 @@ internal object LumpArchiveReader {
             "The ZIP64 central directory spans multiple disks."
         }
         return ZipEndDirectory(
-            zip64TotalEntries,
-            zip64CentralSize,
-            zip64CentralOffset,
-            endOffset
+            entryCount = zip64TotalEntries,
+            centralDirectorySize = zip64CentralSize,
+            centralDirectoryOffset = zip64CentralOffset,
+            centralDirectoryEndOffset = zip64EndOffset,
+            endRecordOffset = endOffset,
+            archiveComment = archiveComment
         )
     }
 
