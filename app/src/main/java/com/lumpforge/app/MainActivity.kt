@@ -333,6 +333,10 @@ private fun LumpForgeApp(
     var zipImageEditorEntry by remember { mutableStateOf<LumpArchiveEntry?>(null) }
     var zipImageEditorBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var zipImageEditorSource by remember { mutableStateOf<File?>(null) }
+    var zipImageEditorFormat by remember { mutableStateOf("PNG") }
+    var zipImageEditorPalette by remember { mutableStateOf<ByteArray?>(null) }
+    var zipImageEditorLeftOffset by remember { mutableIntStateOf(0) }
+    var zipImageEditorTopOffset by remember { mutableIntStateOf(0) }
     var zipImageEditorOriginalFile by remember { mutableStateOf<File?>(null) }
     var zipImageEditorOriginalDocument by remember { mutableStateOf<DocumentFile?>(null) }
     var zipImageEditorHasDuplicates by remember { mutableStateOf(false) }
@@ -1535,47 +1539,85 @@ private fun LumpForgeApp(
         zipImageEditorOriginalFile = null
         zipImageEditorOriginalDocument = null
         zipImageEditorHasDuplicates = false
+        zipImageEditorFormat = "PNG"
+        zipImageEditorPalette = null
+        zipImageEditorLeftOffset = 0
+        zipImageEditorTopOffset = 0
     }
 
-    fun openArchiveImageEditor(entry: LumpArchiveEntry) {
-        val source = zipBackingFile
+    fun openArchiveImageEditor(
+        entry: LumpArchiveEntry,
+        isWadArchive: Boolean = openedWad != null
+    ) {
+        val source = if (isWadArchive) wadBackingFile else zipBackingFile
         if (source == null) {
-            zipLoadError = "El archivo PK3/ZIP ya no está disponible."
+            zipLoadError = if (isWadArchive) {
+                "El WAD ya no está disponible."
+            } else {
+                "El archivo PK3/ZIP ya no está disponible."
+            }
             return
         }
-        if (!ArchiveImageEditor.isSupportedPngName(entry.name) || entry.unsafePath) {
-            zipLoadError = "La edición directa de imágenes está disponible para archivos PNG seguros."
+        if (entry.unsafePath || entry.isDirectory) {
+            zipLoadError = "No se pueden editar carpetas ni rutas inseguras."
             return
         }
+        if (!isWadArchive && !ArchiveImageEditor.isSupportedPngName(entry.name)) {
+            zipLoadError = "La edición de imágenes en PK3 está disponible para archivos PNG."
+            return
+        }
+
+        val activePalette = if (isWadArchive) {
+            val ownPaletteEntry = wadArchiveIndex?.entries?.lastOrNull {
+                it.name.equals("PLAYPAL", ignoreCase = true) && it.size >= 768L
+            }
+            if (ownPaletteEntry != null) {
+                runCatching { LumpArchiveReader.readEntry(source, ownPaletteEntry).copyOf(768) }
+                    .getOrNull()
+            } else {
+                loadedBaseWads.asReversed().firstNotNullOfOrNull { it.palette?.copyOf() }
+            }
+        } else {
+            loadedBaseWads.asReversed().firstNotNullOfOrNull { it.palette?.copyOf() }
+        }
+
         zipImageEditorBitmap?.recycle()
         zipImageEditorBitmap = null
         zipImageEditorEntry = entry
         zipImageEditorSource = source
-        zipImageEditorOriginalFile = openedZip?.directFile
-        zipImageEditorOriginalDocument = openedZip?.document
-        zipImageEditorHasDuplicates = zipArchive?.duplicates?.any {
+        zipImageEditorOriginalFile = if (isWadArchive) openedWad?.directFile else openedZip?.directFile
+        zipImageEditorOriginalDocument = if (isWadArchive) openedWad?.document else openedZip?.document
+        val currentIndex = if (isWadArchive) wadArchiveIndex else zipArchive
+        zipImageEditorHasDuplicates = currentIndex?.duplicates?.any {
             entry.index in it.entryIndices
         } == true
+        zipImageEditorPalette = activePalette
+        zipImageEditorFormat = "PNG"
+        zipImageEditorLeftOffset = 0
+        zipImageEditorTopOffset = 0
         zipImageEditorLoadToken++
         val requestToken = zipImageEditorLoadToken
         isLoadingZipImageEditor = true
         showZipImageEditor = true
         coroutineScope.launch {
             try {
-                val loadedBitmap = withContext(Dispatchers.IO) {
-                    ArchiveImageEditor.load(source, entry)
+                val loaded = withContext(Dispatchers.IO) {
+                    ArchiveImageEditor.loadDocument(source, entry, activePalette)
                 }
                 if (zipImageEditorLoadToken == requestToken && showZipImageEditor) {
-                    zipImageEditorBitmap = loadedBitmap
+                    zipImageEditorBitmap = loaded.bitmap
+                    zipImageEditorFormat = loaded.format
+                    zipImageEditorLeftOffset = loaded.leftOffset
+                    zipImageEditorTopOffset = loaded.topOffset
                 } else {
-                    loadedBitmap.recycle()
+                    loaded.bitmap.recycle()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (zipImageEditorLoadToken == requestToken) {
                     zipLoadError = error.localizedMessage
-                        ?: "No se pudo abrir el PNG en el editor."
+                        ?: "No se pudo abrir el gráfico en el editor."
                     closeArchiveImageEditor()
                 }
             } finally {
@@ -2745,6 +2787,19 @@ private fun LumpForgeApp(
                                 zipLoadError = "No se pudo localizar el recurso para editarlo."
                             }
                         },
+                        canEditImage = selectedLump?.let { lump ->
+                            wadResourceFormats[lump.index] in setOf("PNG", "GFX") &&
+                                lump.size in 1L..ArchiveImageEditor.MAX_IMAGE_BYTES &&
+                                wadBackingFile != null
+                        } == true,
+                        onEditImage = { lump ->
+                            val entry = wadArchiveIndex?.entries?.getOrNull(lump.index)
+                            if (entry != null) {
+                                openArchiveImageEditor(entry, isWadArchive = true)
+                            } else {
+                                zipLoadError = "No se pudo localizar el gráfico para editarlo."
+                            }
+                        },
                         previewBitmap = previewBitmap,
                         mapPreviewData = mapPreviewData,
                         previewMessage = previewMessage,
@@ -2924,7 +2979,11 @@ private fun LumpForgeApp(
                 entryName = editorEntry.name,
                 bitmap = editorBitmap,
                 onDismiss = { closeArchiveImageEditor() },
-                onSave = { bytes -> queueZipImageEdit(bytes) }
+                onSave = { bytes -> queueZipImageEdit(bytes) },
+                saveFormat = zipImageEditorFormat,
+                palette = zipImageEditorPalette,
+                leftOffset = zipImageEditorLeftOffset,
+                topOffset = zipImageEditorTopOffset
             )
         } else if (isLoadingZipImageEditor) {
             Dialog(
