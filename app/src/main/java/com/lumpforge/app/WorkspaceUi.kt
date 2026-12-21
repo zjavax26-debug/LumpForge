@@ -125,7 +125,7 @@ internal fun WorkspaceTabStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(48.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -134,8 +134,8 @@ internal fun WorkspaceTabStrip(
         // Home remains outside the horizontally scrollable tab viewport.
         Surface(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(9.dp))
                 .clickable(onClick = onHome),
             color = if (activeTabId == "home") {
                 MaterialTheme.colorScheme.primaryContainer
@@ -171,8 +171,8 @@ internal fun WorkspaceTabStrip(
             Surface(
                 modifier = Modifier
                     .bringIntoViewRequester(tabRequester)
-                    .height(42.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .clickable { onSelect(tab.id) },
                 color = if (selected) {
                     MaterialTheme.colorScheme.primaryContainer
