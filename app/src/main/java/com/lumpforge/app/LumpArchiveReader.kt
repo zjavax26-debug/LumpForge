@@ -642,31 +642,45 @@ internal object LumpArchiveReader {
     }
 
     /**
-     * Builds the PK3 index from ZIP's central directory only. No entry data is inflated
-     * while opening the archive; actual content is decompressed only when selected.
-     */
-    /**
-     * Parses the central directory directly. It does not inflate file data and does
-     * not use ZipFile, whose Android implementation rejects duplicate entry names.
+     * Prefer the central directory. If it is missing or damaged, fall back to a
+     * bounded local-header scan that can recover stored and raw-deflate entries.
      */
     private fun readZip(file: File): LumpArchiveIndex {
+        val centralError = runCatching { readZipCentralDirectory(file) }.exceptionOrNull()
+        if (centralError == null) {
+            return readZipCentralDirectory(file)
+        }
+        return runCatching { readZipLocalHeaders(file) }.getOrElse { recoveryError ->
+            throw IllegalArgumentException(
+                (centralError.localizedMessage ?: "The ZIP central directory is invalid.") +
+                    " Local-header recovery also failed: " +
+                    (recoveryError.localizedMessage ?: "unknown ZIP error."),
+                centralError
+            )
+        }
+    }
+
+    private fun readZipCentralDirectory(file: File): LumpArchiveIndex {
         RandomAccessFile(file, "r").use { input ->
             val end = findZipEndDirectory(input)
             require(end.entryCount in 0L..MAX_ENTRIES.toLong()) {
                 "The PK3/ZIP contains more than " + MAX_ENTRIES + " entries; safe indexing was stopped."
             }
-            require(end.centralDirectoryOffset >= 0L &&
+
+            val declaredStart = end.centralDirectoryOffset
+            val centralStart = resolveCentralDirectoryStart(input, end)
+            val offsetCorrection = centralStart - declaredStart
+            val directoryEnd = centralStart + end.centralDirectorySize
+            require(centralStart >= 0L &&
                 end.centralDirectorySize >= 0L &&
-                end.centralDirectoryOffset <= input.length() &&
-                end.centralDirectorySize <= input.length() - end.centralDirectoryOffset &&
-                end.centralDirectoryOffset + end.centralDirectorySize <= end.endRecordOffset) {
+                directoryEnd <= end.centralDirectoryEndOffset &&
+                directoryEnd <= input.length()) {
                 "The ZIP central directory points outside the archive."
             }
 
             val entries = ArrayList<LumpArchiveEntry>(end.entryCount.toInt())
             var expandedTotal = 0L
-            input.seek(end.centralDirectoryOffset)
-            val directoryEnd = end.centralDirectoryOffset + end.centralDirectorySize
+            input.seek(centralStart)
 
             repeat(end.entryCount.toInt()) { index ->
                 require(input.filePointer <= directoryEnd - 46L) {
@@ -675,11 +689,12 @@ internal object LumpArchiveReader {
                 require(readU32LE(input) == ZIP_CENTRAL_FILE_HEADER_SIGNATURE) {
                     "The ZIP central directory contains an invalid file header."
                 }
-                input.skipBytes(2) // version made by
-                input.skipBytes(2) // version needed
+                val versionMadeBy = readU16LE(input)
+                val versionNeeded = readU16LE(input)
                 val flags = readU16LE(input)
                 val method = readU16LE(input)
-                input.skipBytes(4) // DOS time/date
+                val dosTime = readU16LE(input)
+                val dosDate = readU16LE(input)
                 val crc32 = readU32LE(input)
                 val compressed32 = readU32LE(input)
                 val uncompressed32 = readU32LE(input)
@@ -687,8 +702,8 @@ internal object LumpArchiveReader {
                 val extraLength = readU16LE(input)
                 val commentLength = readU16LE(input)
                 val diskStart16 = readU16LE(input)
-                input.skipBytes(2) // internal attributes
-                input.skipBytes(4) // external attributes
+                val internalAttributes = readU16LE(input)
+                val externalAttributes = readU32LE(input)
                 val localOffset32 = readU32LE(input)
 
                 val variableLength = nameLength.toLong() + extraLength.toLong() + commentLength.toLong()
@@ -697,7 +712,7 @@ internal object LumpArchiveReader {
                 }
                 val nameBytes = ByteArray(nameLength).also { input.readFully(it) }
                 val extra = ByteArray(extraLength).also { input.readFully(it) }
-                input.skipBytes(commentLength)
+                val comment = ByteArray(commentLength).also { input.readFully(it) }
 
                 val zip64 = readZip64Extra(
                     extra,
@@ -708,10 +723,10 @@ internal object LumpArchiveReader {
                 )
                 val uncompressedSize = zip64[0]
                 val compressedSize = zip64[1]
-                val localOffset = zip64[2]
+                val storedLocalOffset = zip64[2]
                 val diskStart = zip64[3]
                 require(diskStart == 0L) { "Multi-disk ZIP entries are not supported." }
-                require(uncompressedSize >= 0L && uncompressedSize <= MAX_ZIP_ENTRY_BYTES) {
+                require(uncompressedSize in 0L..MAX_ZIP_ENTRY_BYTES) {
                     "ZIP entry " + safeDisplayName(String(nameBytes, Charsets.UTF_8)) +
                         " has an invalid size or exceeds the 256 MB per-entry safety limit."
                 }
@@ -727,72 +742,188 @@ internal object LumpArchiveReader {
                             " has an unsafe compression ratio."
                     }
                 }
+
+                val localOffset = storedLocalOffset + offsetCorrection
                 require(localOffset >= 0L && localOffset <= input.length() - 30L) {
                     "A ZIP local-header offset points outside the archive."
                 }
-
-                val encoding = if (flags and 0x0800 != 0) {
-                    Charsets.UTF_8
-                } else {
-                    runCatching { Charset.forName("IBM437") }.getOrDefault(Charsets.UTF_8)
+                val localHeader = readZipLocalHeader(
+                    input = input,
+                    offset = localOffset,
+                    expectedFlags = flags,
+                    expectedMethod = method
+                )
+                require(localHeader.dataOffset <= input.length() &&
+                    compressedSize <= input.length() - localHeader.dataOffset) {
+                    "The compressed ZIP entry points outside the archive."
                 }
-                val path = String(nameBytes, encoding)
-                val directory = path.endsWith("/") || path.endsWith("\\")
-                val pathSafe = isSafeArchivePath(path)
+
+                val encoding = zipNameCharset(flags)
+                val name = String(nameBytes, encoding)
+                val directory = name.endsWith("/") || name.endsWith("\\")
+                val pathSafe = isSafeArchivePath(name)
                 expandedTotal += uncompressedSize
                 entries += LumpArchiveEntry(
                     index = index,
-                    name = path,
+                    name = name,
                     size = uncompressedSize,
                     isDirectory = directory,
                     compressedSize = compressedSize,
                     crc32 = crc32,
                     unsafePath = !pathSafe,
                     zipLocalHeaderOffset = localOffset,
+                    zipDataOffset = localHeader.dataOffset,
                     zipCompressionMethod = method,
-                    zipGeneralPurposeFlags = flags
+                    zipGeneralPurposeFlags = flags,
+                    zipRawNameBytes = nameBytes,
+                    zipLocalExtra = localHeader.extra,
+                    zipCentralExtra = extra,
+                    zipComment = comment,
+                    zipDosTime = dosTime,
+                    zipDosDate = dosDate,
+                    zipVersionMadeBy = versionMadeBy,
+                    zipVersionNeeded = versionNeeded,
+                    zipLocalVersionNeeded = localHeader.versionNeeded,
+                    zipInternalAttributes = internalAttributes,
+                    zipExternalAttributes = externalAttributes
                 )
             }
 
-            require(input.filePointer <= directoryEnd) {
-                "The ZIP central directory is longer than its declared size."
+            require(input.filePointer == directoryEnd) {
+                "The ZIP central directory length does not match its declared size."
             }
-            // Keep the same physical entry order exposed by ZipInputStream and used by
-            // the archive writer, even when a ZIP central directory lists entries differently.
-            val physicalEntries = entries.sortedBy { it.zipLocalHeaderOffset }
-            val physicalDuplicateGroups = LinkedHashMap<String, MutableList<Int>>()
-            physicalEntries.forEachIndexed { index, entry ->
-                physicalDuplicateGroups
-                    .getOrPut(normalizeZipPath(entry.name)) { ArrayList() }
-                    .add(index)
-            }
-            val duplicateKeys = physicalDuplicateGroups
-                .filterValues { it.size > 1 }
-                .keys
-                .toHashSet()
-            val indexedEntries = physicalEntries.mapIndexed { index, entry ->
-                entry.copy(
-                    index = index,
-                    zipDuplicate = normalizeZipPath(entry.name) in duplicateKeys
-                )
-            }
-            return LumpArchiveIndex(
-                format = "ZIP",
-                archiveType = "PK3/ZIP",
-                fileSize = file.length(),
-                entries = indexedEntries,
-                duplicates = physicalDuplicateGroups.entries
-                    .filter { it.value.size > 1 }
-                    .map { group ->
-                        LumpArchiveDuplicate(
-                            group.key,
-                            indexedEntries[group.value.first()].name,
-                            group.value.toList()
-                        )
-                    },
-                expandedSize = expandedTotal
+            return buildZipIndex(
+                file = file,
+                entriesInPhysicalOrder = entries.sortedBy { it.zipLocalHeaderOffset },
+                archiveComment = end.archiveComment,
+                recovered = false
             )
         }
+    }
+
+    private fun resolveCentralDirectoryStart(
+        input: RandomAccessFile,
+        end: ZipEndDirectory
+    ): Long {
+        val declared = end.centralDirectoryOffset
+        val expectedPhysical = end.centralDirectoryEndOffset - end.centralDirectorySize
+        fun hasCentralHeader(position: Long): Boolean {
+            if (position < 0L || position > input.length() - 4L) return false
+            input.seek(position)
+            return readU32LE(input) == ZIP_CENTRAL_FILE_HEADER_SIGNATURE ||
+                end.entryCount == 0L
+        }
+
+        if (hasCentralHeader(declared)) return declared
+        if (hasCentralHeader(expectedPhysical)) return expectedPhysical
+
+        // Some self-extracting ZIPs place a small archive prefix before all ZIP records.
+        // Search only around the end-derived directory position, never through file data.
+        val searchStart = maxOf(0L, expectedPhysical - 1024L * 1024L)
+        var candidate = expectedPhysical
+        while (candidate >= searchStart) {
+            if (hasCentralHeader(candidate)) return candidate
+            candidate--
+        }
+        throw IllegalArgumentException("The ZIP central directory signature could not be located.")
+    }
+
+    private fun readZipLocalHeader(
+        input: RandomAccessFile,
+        offset: Long,
+        expectedFlags: Int? = null,
+        expectedMethod: Int? = null
+    ): ZipLocalHeader {
+        require(offset >= 0L && offset <= input.length() - 30L) {
+            "A ZIP local header points outside the archive."
+        }
+        input.seek(offset)
+        require(readU32LE(input) == ZIP_LOCAL_FILE_HEADER_SIGNATURE) {
+            "A ZIP local header signature is invalid."
+        }
+        val versionNeeded = readU16LE(input)
+        val flags = readU16LE(input)
+        val method = readU16LE(input)
+        val dosTime = readU16LE(input)
+        val dosDate = readU16LE(input)
+        input.skipBytes(12) // CRC and local 32-bit sizes
+        val nameLength = readU16LE(input)
+        val extraLength = readU16LE(input)
+        val variableLength = nameLength.toLong() + extraLength.toLong()
+        require(variableLength <= input.length() - input.filePointer) {
+            "A ZIP local header has incomplete filename or extra data."
+        }
+        val nameBytes = ByteArray(nameLength).also { input.readFully(it) }
+        val extra = ByteArray(extraLength).also { input.readFully(it) }
+        if (expectedFlags != null) {
+            require((flags and 0x0849) == (expectedFlags and 0x0849)) {
+                "ZIP local and central general-purpose flags do not match."
+            }
+        }
+        if (expectedMethod != null) {
+            require(method == expectedMethod) {
+                "ZIP local and central compression methods do not match."
+            }
+        }
+        return ZipLocalHeader(
+            localOffset = offset,
+            dataOffset = input.filePointer,
+            versionNeeded = versionNeeded,
+            flags = flags,
+            method = method,
+            dosTime = dosTime,
+            dosDate = dosDate,
+            nameBytes = nameBytes,
+            extra = extra
+        )
+    }
+
+    private fun zipNameCharset(flags: Int): Charset =
+        if (flags and 0x0800 != 0) Charsets.UTF_8
+        else runCatching { Charset.forName("IBM437") }.getOrDefault(Charsets.UTF_8)
+
+    private fun buildZipIndex(
+        file: File,
+        entriesInPhysicalOrder: List<LumpArchiveEntry>,
+        archiveComment: ByteArray,
+        recovered: Boolean
+    ): LumpArchiveIndex {
+        val physicalDuplicateGroups = LinkedHashMap<String, MutableList<Int>>()
+        var expandedTotal = 0L
+        val entries = entriesInPhysicalOrder.mapIndexed { index, entry ->
+            require(entry.size <= MAX_ZIP_EXPANDED_BYTES - expandedTotal) {
+                "The PK3/ZIP expands beyond the 8 GB safety limit."
+            }
+            expandedTotal += entry.size
+            physicalDuplicateGroups
+                .getOrPut(normalizeZipPath(entry.name)) { ArrayList() }
+                .add(index)
+            entry.copy(index = index)
+        }
+        val duplicateKeys = physicalDuplicateGroups
+            .filterValues { it.size > 1 }
+            .keys
+        val indexedEntries = entries.map { entry ->
+            entry.copy(zipDuplicate = normalizeZipPath(entry.name) in duplicateKeys)
+        }
+        return LumpArchiveIndex(
+            format = "ZIP",
+            archiveType = "PK3/ZIP",
+            fileSize = file.length(),
+            entries = indexedEntries,
+            duplicates = physicalDuplicateGroups.entries
+                .filter { it.value.size > 1 }
+                .map { group ->
+                    LumpArchiveDuplicate(
+                        group.key,
+                        indexedEntries[group.value.first()].name,
+                        group.value.toList()
+                    )
+                },
+            expandedSize = expandedTotal,
+            archiveComment = archiveComment,
+            recoveredFromLocalHeaders = recovered
+        )
     }
 
     private fun copyFileRange(
