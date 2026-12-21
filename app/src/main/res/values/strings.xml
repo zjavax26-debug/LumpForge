@@ -237,11 +237,7 @@
     <string name="system" formatted="false">System</string>
     <string name="dark" formatted="false">Dark</string>
     <string name="light" formatted="false">Light</string>
-    <string name="large_file_mode" formatted="false">Large-file mode</string>
-    <string name="large_file_mode_info" formatted="false">Browse available storage volumes and open WAD, PK3 and ZIP archives directly from their original locations.</string>
     <string name="all_files_access_title" formatted="false">All-files access</string>
-    <string name="all_files_access_message" formatted="false">Android needs you to allow LumpForge to manage all files to enable large-file mode. Normal mode will continue to use only the folder you select.</string>
-    <string name="continue_action" formatted="false">Continue</string>
     <string name="storage_locations" formatted="false">Storage locations</string>
     <string name="parent_folder" formatted="false">Up one level</string>
     <string name="no_archives_found" formatted="false">No WAD, PK3 or ZIP files were found in this folder.</string>
@@ -282,7 +278,6 @@
     <string name="export_lump" formatted="false">Export lump</string>
     <string name="replace_lump" formatted="false">Replace lump</string>
     <string name="archive_wad_overwrite_note" formatted="false">When overwriting a WAD, LumpForge preserves all other lumps, their order, and any duplicates you choose to keep.</string>
-    <string name="archive_saf_backup_note" formatted="false">In normal mode, a .bk copy is created next to the archive first. If writing fails, LumpForge attempts to restore the original.</string>
     <string name="archive_preview" formatted="false">Preview</string>
     <string name="archive_preview_select" formatted="false">Select an image or supported text file to preview.</string>
     <string name="archive_preview_unavailable" formatted="false">Preview is not available for this file type yet.</string>
@@ -426,4 +421,16 @@
     <string name="archive_single_backup_note" formatted="false">Overwriting the original creates one .bk backup before replacing it.</string>
     <string name="archive_copy_opened" formatted="false">Edited copy saved and opened in a new tab.</string>
     <string name="archive_discarded_all" formatted="false">All pending changes were discarded.</string>
+    <string name="permission_required" formatted="false">Permission required</string>
+    <string name="grant_all_files_access" formatted="false">Grant access</string>
+    <string name="manage_access" formatted="false">Manage</string>
+    <string name="access_granted" formatted="false">Permission granted</string>
+    <string name="exit_app" formatted="false">Exit LumpForge</string>
+    <string name="exit_confirmation" formatted="false">Do you want to close the app?</string>
+    <string name="exit" formatted="false">Exit</string>
+    <string name="doom_patch_palette_required" formatted="false">The Doom Patch needs a PLAYPAL palette from the WAD or IWAD to be edited.</string>
+    <string name="edit_image_doom_patch" formatted="false">Edit image / Doom Patch</string>
+    <string name="save_doom_patch" formatted="false">Save Doom Patch</string>
+    <string name="saving_image" formatted="false">Saving image…</string>
+    <string name="doom_patch_invalid" formatted="false">The resource is not a valid PNG or compatible Doom Patch.</string>
 </resources>
