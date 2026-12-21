@@ -4790,29 +4790,58 @@ private fun looksLikeDoomPatchHeader(
     offset: Long,
     size: Long,
     header: ByteArray
-): Boolean {
-    if (header.size < 8) return false
+): Boolean = runCatching {
+    if (header.size < 8) return@runCatching false
     fun u16(position: Int): Int =
         (header[position].toInt() and 0xFF) or
             ((header[position + 1].toInt() and 0xFF) shl 8)
     val width = u16(0)
     val height = u16(2)
-    if (width !in 1..2048 || height !in 1..2048) return false
+    if (width !in 1..2048 || height !in 1..2048) return@runCatching false
+
     val tableEnd = 8L + width.toLong() * 4L
-    if (tableEnd > size) return false
-    return runCatching {
-        input.seek(offset + 8L)
-        val firstColumnOffset = ByteArray(4).also { input.readFully(it) }
-        val column = (firstColumnOffset[0].toLong() and 0xFFL) or
-            ((firstColumnOffset[1].toLong() and 0xFFL) shl 8) or
-            ((firstColumnOffset[2].toLong() and 0xFFL) shl 16) or
-            ((firstColumnOffset[3].toLong() and 0xFFL) shl 24)
-        if (column < tableEnd || column >= size) return@runCatching false
-        input.seek(offset + column)
-        val firstByte = input.read()
-        firstByte in 0..255
-    }.getOrDefault(false)
-}
+    if (tableEnd > size) return@runCatching false
+    val maxPostsPerColumn = height * 2 + 16
+
+    repeat(width) { columnIndex ->
+        input.seek(offset + 8L + columnIndex.toLong() * 4L)
+        val columnBytes = ByteArray(4).also { input.readFully(it) }
+        val columnOffset =
+            (columnBytes[0].toLong() and 0xFFL) or
+                ((columnBytes[1].toLong() and 0xFFL) shl 8) or
+                ((columnBytes[2].toLong() and 0xFFL) shl 16) or
+                ((columnBytes[3].toLong() and 0xFFL) shl 24)
+        if (columnOffset < tableEnd || columnOffset >= size) return@runCatching false
+
+        var cursor = columnOffset
+        var previousTop = -1
+        var posts = 0
+        var terminated = false
+        while (cursor < size) {
+            input.seek(offset + cursor)
+            val topDelta = input.readUnsignedByte()
+            if (topDelta == 0xFF) {
+                terminated = true
+                break
+            }
+            if (cursor + 4L > size) return@runCatching false
+            val postLength = input.readUnsignedByte()
+            input.readUnsignedByte() // unused leading pad byte
+            if (cursor + 4L + postLength.toLong() > size) return@runCatching false
+
+            previousTop = if (topDelta <= previousTop) {
+                previousTop + topDelta
+            } else {
+                topDelta
+            }
+            cursor += 4L + postLength.toLong()
+            posts++
+            if (posts > maxPostsPerColumn) return@runCatching false
+        }
+        if (!terminated) return@runCatching false
+    }
+    true
+}.getOrDefault(false)
 
 private fun readWadBytes(
     context: android.content.Context,
