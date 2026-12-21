@@ -81,7 +81,10 @@ class LumpArchiveReaderTest {
         }
 
         val index = LumpArchiveReader.read(file)
-        assertFalse("The valid central directory should be used.", index.recoveredFromLocalHeaders)
+        assertFalse(
+            "The valid central directory should be used. Fallback reason: " + index.recoveryReason,
+            index.recoveredFromLocalHeaders
+        )
         assertEquals(
             "archive comment bytes=" + index.archiveComment.toList(),
             "LumpForge archive comment",
