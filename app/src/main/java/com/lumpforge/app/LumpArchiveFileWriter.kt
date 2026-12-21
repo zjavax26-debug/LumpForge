@@ -17,7 +17,7 @@ import java.util.zip.DeflaterOutputStream
 import java.util.zip.ZipInputStream
 
 /**
- * Disk-backed WAD/PK3 rebuild used by Large-file reading mode.
+ * Disk-backed WAD/PK3 rebuild used by the archive workspace.
  * The source archive is never modified during the rebuild.
  */
 internal data class LumpArchiveReplacement(
