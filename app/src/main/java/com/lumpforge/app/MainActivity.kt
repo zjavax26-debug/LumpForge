@@ -2712,7 +2712,6 @@ private fun LumpForgeApp(
                     currentFolder = largeCurrentFolder,
                     isLoading = isLoadingLargeEntries,
                     onNavigate = { largeCurrentFolder = it },
-                    onUp = { largeCurrentFolder = parentLargeFolder(context, largeCurrentFolder) },
                     onOpenArchive = { openArchiveTab(it) }
                 )
 
@@ -2833,6 +2832,14 @@ private fun LumpForgeApp(
                         lumps = wadArchive!!.lumps,
                         selectedLump = selectedLump,
                         resourceFormats = wadResourceFormats,
+                        duplicateLabels = wadArchiveIndex?.duplicates
+                            ?.flatMap { group ->
+                                group.entryIndices.mapIndexed { ordinal, index ->
+                                    index to "${ordinal + 1}/${group.entryIndices.size}"
+                                }
+                            }
+                            ?.toMap()
+                            ?: emptyMap(),
                         textPreview = wadTextPreview,
                         onEditText = { lump, preview ->
                             val entry = wadArchiveIndex?.entries?.getOrNull(lump.index)
@@ -3549,6 +3556,7 @@ private fun WadContents(
     lumps: List<WadLump>,
     selectedLump: WadLump?,
     resourceFormats: Map<Int, String>,
+    duplicateLabels: Map<Int, String>,
     textPreview: ArchivePreviewResult?,
     onEditText: (WadLump, ArchivePreviewResult) -> Unit,
     canEditImage: Boolean,
@@ -3595,19 +3603,37 @@ private fun WadContents(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSelect(lump) },
-                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                    color = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh
                     else MaterialTheme.colorScheme.surface
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         val category = lumpCategory(lumps, lump.index)
-                        Text(lfText(lumpGlyph(category)))
+                        Surface(
+                            modifier = Modifier.size(38.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                WorkspaceGlyph(
+                                    when {
+                                        category.contains("Gráfico") || category.contains("Textura") -> "image"
+                                        category.contains("Sonido") || category.contains("Música") -> "audio"
+                                        category.contains("Texto") || category.contains("Script") -> "text"
+                                        else -> "file"
+                                    },
+                                    modifier = Modifier.size(21.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 lfText(lump.name.ifBlank { "(sin nombre)" }),
+                                style = MaterialTheme.typography.bodyLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -3620,11 +3646,30 @@ private fun WadContents(
                             )
                         }
                         if (lump.index in pendingEntryIndices) {
-                            Text(
-                                lfText("Modificado"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    lfText("Modificado"),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                        duplicateLabels[lump.index]?.let { ordinal ->
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer
+                            ) {
+                                Text(
+                                    lfText("Duplicado") + " " + ordinal,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
                         }
                     }
                 }
@@ -3640,12 +3685,12 @@ private fun WadContents(
                     .fillMaxWidth()
                     .padding(12.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(16.dp)
+                        .padding(12.dp)
                         .heightIn(max = detailMaxHeight)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
