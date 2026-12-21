@@ -25,20 +25,24 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 
 ## Stage 2 — workspace navigation UI (implemented)
 - Dark-first appearance with System / Dark / Light theme modes.
-- Top-left hamburger opens the intentionally empty navigation drawer.
-- Top-right overflow menu exposes Settings; the app settings dialog contains theme, language, audio and file-access settings.
+- The hamburger drawer contains the active tab's save, pending-change review and discard controls.
+- Top-right overflow menu exposes Settings; the app settings dialog contains theme, language, audio and all-files-access status.
 - Fixed, non-closable Home tab plus closable archive tabs.
-- Normal mode retains the existing SAF folder-tree picker. The selected tree URI is stored in app preferences and restored on the next launch only when Android still lists its persistent read grant. Changing folders replaces the saved URI and releases the previous tree grant when possible.
-- Large-file mode is opt-in and re-checks Android's all-files access permission on resume.
-- Large-file Home lists primary and mounted storage volumes, then folders and WAD/PK3/ZIP files only; archives are opened by direct path without staging the whole source archive into cache.
-- Normal-mode PK3/ZIP files are staged to cache with a 64 MB input cap before indexing. Normal-mode overwrite uses the user-granted SAF write access, makes a unique sibling backup first, and validates the saved archive; if the provider write or validation fails, it attempts to restore from the backup.
+- Android's all-files access is mandatory. The first-launch prompt explains the requirement and opens the app-specific Android Settings page; navigation remains blocked until the permission is granted. Permission is rechecked when the activity resumes.
+- Home lists primary and mounted storage volumes, then folders and WAD/PK3/ZIP files by direct path. The normal SAF folder-tree browser and its saved-folder preference have been removed.
+- Phone Back navigates up the current filesystem folder, moves up a PK3/ZIP virtual folder, returns from an archive to its containing physical folder, and asks before exiting at the storage root.
+- The top bar and Home tab controls use reduced vertical dimensions. The archive heading is compact and no longer has a separate Back button.
+- PK3/ZIP tabs cache their source backing file and parsed index by workspace tab. Switching back to an unchanged tab restores its list synchronously; the index is rebuilt only when no valid cache exists or source size/modification time changes.
+- Save copy continues to use Android's destination picker. A document-provider destination can be overwritten with a validated temporary archive and a collision-safe sibling .bk backup.
 
 
 ## Stage 3 — archive editing UI (in progress)
 
 - PK3/ZIP tabs now browse virtual folders, all file types, physical entry indices, duplicate occurrences, and unsafe path warnings. Entry export/replacement, duplicate-choice prompt, Save copy and protected Overwrite original are implemented.
 - WAD map editing and MIDI/audio features remain available.
-- WAD retains its existing Doom-specific preview, sound, MIDI, texture and map tools. PK3/ZIP supports safe entry-level export/replacement, text preview/editing, PNG editing, and playback preview for common audio files through Android's native media codecs. Dedicated audio editing and additional script-specific tools remain future work.
+- WAD retains its Doom-specific preview, sound, MIDI, texture and map tools. WAD PNG and classic Doom Patch (GFX) resources can be opened in the shared image editor. Doom Patch output is encoded against the WAD's PLAYPAL palette, falling back to a loaded base IWAD palette, and preserves the patch's X/Y offsets.
+- PK3/ZIP supports safe entry-level export/replacement, text preview/editing, PNG editing, and playback preview for common audio files through Android's native media codecs. Dedicated audio editing and additional script-specific tools remain future work.
+- Resource rows show the category, detected format and size. WAD format detection validates Doom Patch column tables and post terminators before labeling an entry as GFX.
 
 ## Stage 5 — interface and navigation (in progress)
 
