@@ -9,6 +9,7 @@ import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -266,6 +267,13 @@ private data class ArchiveEditSession(
     val pendingChanges: List<PendingArchiveEdit>
 )
 
+private data class CachedZipArchive(
+    val sourceKey: String,
+    val index: LumpArchiveIndex,
+    val backingFile: File,
+    val ownedCacheFile: File?
+)
+
 private data class WadLumpSource(val file: BrowserEntry, val lump: WadLump)
 
 private data class LoadedBaseWad(
@@ -284,21 +292,15 @@ private fun LumpForgeApp(
     val audioPreferences = remember {
         context.getSharedPreferences("lumpforge_audio", Context.MODE_PRIVATE)
     }
-    val workspacePreferences = remember {
-        context.getSharedPreferences("lumpforge_workspace", Context.MODE_PRIVATE)
-    }
     val activityResumeSignal = (context as? MainActivity)?.resumeSignal ?: 0
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var topMenuExpanded by remember { mutableStateOf(false) }
     var showAppSettings by remember { mutableStateOf(false) }
-    var showLargeAccessDialog by remember { mutableStateOf(false) }
-    var pendingLargeAccess by remember { mutableStateOf(false) }
-    var largeFileModeEnabled by remember {
-        mutableStateOf(
-            workspacePreferences.getBoolean("large_file_mode", false) &&
-                Environment.isExternalStorageManager()
-        )
+    var showLargeAccessDialog by remember {
+        mutableStateOf(!Environment.isExternalStorageManager())
     }
+    var hasAllFilesAccess by remember { mutableStateOf(Environment.isExternalStorageManager()) }
+    var showExitConfirmation by remember { mutableStateOf(false) }
     var largeCurrentFolder by remember { mutableStateOf<File?>(null) }
     var largeEntries by remember { mutableStateOf<List<BrowserEntry>>(emptyList()) }
     var isLoadingLargeEntries by remember { mutableStateOf(false) }
@@ -308,6 +310,7 @@ private fun LumpForgeApp(
     var zipArchive by remember { mutableStateOf<LumpArchiveIndex?>(null) }
     var zipBackingFile by remember { mutableStateOf<File?>(null) }
     var zipOwnedCacheFile by remember { mutableStateOf<File?>(null) }
+    var zipArchivesByTab by remember { mutableStateOf<Map<String, CachedZipArchive>>(emptyMap()) }
     var zipLoadError by remember { mutableStateOf<String?>(null) }
     var isLoadingZip by remember { mutableStateOf(false) }
     var zipFolderPrefix by remember { mutableStateOf("") }
@@ -379,31 +382,6 @@ private fun LumpForgeApp(
     var musicPlaybackState by remember { mutableStateOf("stopped") }
     var playingMusicIndex by remember { mutableStateOf<Int?>(null) }
     var playingMusicWadUri by remember { mutableStateOf<String?>(null) }
-    val restoredNormalFolder = remember {
-        val savedUri = workspacePreferences.getString("normal_folder_uri", null)
-        if (savedUri.isNullOrBlank()) {
-            null
-        } else {
-            runCatching {
-                val uri = Uri.parse(savedUri)
-                val hasReadGrant = context.contentResolver.persistedUriPermissions.any {
-                    it.uri == uri && it.isReadPermission
-                }
-                if (!hasReadGrant) {
-                    null
-                } else {
-                    DocumentFile.fromTreeUri(context, uri)?.takeIf {
-                        it.exists() && it.isDirectory && it.canRead()
-                    }
-                }
-            }.getOrNull()
-        }
-    }
-    var rootFolder by remember { mutableStateOf(restoredNormalFolder) }
-    var currentFolder by remember { mutableStateOf(restoredNormalFolder) }
-    var entries by remember { mutableStateOf<List<BrowserEntry>>(emptyList()) }
-    val browserListState = rememberLazyListState()
-    var selectedEntry by remember { mutableStateOf<BrowserEntry?>(null) }
     var openedWad by remember { mutableStateOf<BrowserEntry?>(null) }
     var wadArchive by remember { mutableStateOf<WadArchive?>(null) }
     var wadArchiveIndex by remember { mutableStateOf<LumpArchiveIndex?>(null) }
@@ -417,6 +395,7 @@ private fun LumpForgeApp(
     var previewMessage by remember { mutableStateOf("Selecciona un recurso para intentar previsualizarlo.") }
     var loadedBaseWads by remember { mutableStateOf<List<LoadedBaseWad>>(emptyList()) }
     var wadTextures by remember { mutableStateOf<List<WadTextureDefinition>>(emptyList()) }
+    var wadResourceFormats by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var selectedTexture by remember { mutableStateOf<WadTextureDefinition?>(null) }
     var soundPlaybackJob by remember { mutableStateOf<Job?>(null) }
     var playingSoundIndex by remember { mutableStateOf<Int?>(null) }
@@ -817,33 +796,21 @@ private fun LumpForgeApp(
     var loadError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(activityResumeSignal) {
-        if (pendingLargeAccess) {
-            pendingLargeAccess = false
-            if (Environment.isExternalStorageManager()) {
-                largeFileModeEnabled = true
-                workspacePreferences.edit().putBoolean("large_file_mode", true).apply()
-            } else {
-                largeFileModeEnabled = false
-                workspacePreferences.edit().putBoolean("large_file_mode", false).apply()
-            }
-        }
-        if (largeFileModeEnabled && !Environment.isExternalStorageManager()) {
-            largeFileModeEnabled = false
-            workspacePreferences.edit().putBoolean("large_file_mode", false).apply()
+        val granted = Environment.isExternalStorageManager()
+        hasAllFilesAccess = granted
+        if (granted) {
+            showLargeAccessDialog = false
+        } else {
+            showLargeAccessDialog = true
             largeCurrentFolder = null
             largeEntries = emptyList()
         }
     }
 
-    LaunchedEffect(largeFileModeEnabled, largeCurrentFolder, activityResumeSignal) {
-        if (!largeFileModeEnabled) {
+    LaunchedEffect(hasAllFilesAccess, largeCurrentFolder, activityResumeSignal) {
+        if (!hasAllFilesAccess || !Environment.isExternalStorageManager()) {
             largeEntries = emptyList()
             isLoadingLargeEntries = false
-            return@LaunchedEffect
-        }
-        if (!Environment.isExternalStorageManager()) {
-            largeFileModeEnabled = false
-            workspacePreferences.edit().putBoolean("large_file_mode", false).apply()
             return@LaunchedEffect
         }
         isLoadingLargeEntries = true
@@ -881,17 +848,27 @@ private fun LumpForgeApp(
         }
     }
 
-    LaunchedEffect(openedZip?.document?.uri?.toString(), openedZip?.directFile?.absolutePath) {
+    LaunchedEffect(
+        openedZip?.document?.uri?.toString(),
+        openedZip?.directFile?.absolutePath,
+        activeWorkspaceTabId
+    ) {
         val source = openedZip
         if (source == null) {
-            val previousCache = zipOwnedCacheFile
-            val retainedForPendingEdits = previousCache != null &&
-                pendingArchiveEditsByTab.values.any { it.sourceFile == previousCache }
-            if (!retainedForPendingEdits) previousCache?.delete()
-            zipOwnedCacheFile = null
-            zipBackingFile = null
-            zipArchive = null
-            selectedArchiveEntry = null
+            isLoadingZip = false
+            return@LaunchedEffect
+        }
+
+        val sourceKey = source.directFile?.absolutePath ?: source.document.uri.toString()
+        val cached = zipArchivesByTab[activeWorkspaceTabId]
+        if (cached != null &&
+            cached.sourceKey == sourceKey &&
+            cached.backingFile.isFile &&
+            cached.backingFile.canRead()
+        ) {
+            zipBackingFile = cached.backingFile
+            zipOwnedCacheFile = cached.ownedCacheFile
+            zipArchive = cached.index
             zipLoadError = null
             isLoadingZip = false
             return@LaunchedEffect
@@ -900,15 +877,8 @@ private fun LumpForgeApp(
         isLoadingZip = true
         zipLoadError = null
         zipStatusMessage = null
-        zipArchive = null
         selectedArchiveEntry = null
         zipFolderPrefix = ""
-        val previousCache = zipOwnedCacheFile
-        zipOwnedCacheFile = null
-        zipBackingFile = null
-        val retainedForPendingEdits = previousCache != null &&
-            pendingArchiveEditsByTab.values.any { it.sourceFile == previousCache }
-        if (!retainedForPendingEdits) previousCache?.delete()
         var stagedFile: File? = null
         try {
             val resolved = withContext(Dispatchers.IO) {
@@ -947,9 +917,21 @@ private fun LumpForgeApp(
                 }
             }
             val parsed = withContext(Dispatchers.IO) { LumpArchiveReader.read(resolved) }
+            val ownedCache = if (source.directFile == null) resolved else null
             zipBackingFile = resolved
-            if (source.directFile == null) zipOwnedCacheFile = resolved
+            zipOwnedCacheFile = ownedCache
             zipArchive = parsed
+            zipArchivesByTab = zipArchivesByTab + (
+                activeWorkspaceTabId to CachedZipArchive(
+                    sourceKey = sourceKey,
+                    index = parsed,
+                    backingFile = resolved,
+                    ownedCacheFile = ownedCache
+                )
+            )
+        } catch (cancelled: CancellationException) {
+            stagedFile?.delete()
+            throw cancelled
         } catch (error: Exception) {
             stagedFile?.delete()
             zipLoadError = error.localizedMessage ?: "No se pudo leer el archivo PK3/ZIP."
@@ -1001,7 +983,9 @@ private fun LumpForgeApp(
                 runCatching { player.release() }
             }
             archiveAudioTempFile?.delete()
-            zipOwnedCacheFile?.delete()
+            (zipArchivesByTab.values.mapNotNull { it.ownedCacheFile } + listOfNotNull(zipOwnedCacheFile))
+                .distinctBy { it.absolutePath }
+                .forEach { it.delete() }
             zipImageEditorBitmap?.recycle()
         }
     }
