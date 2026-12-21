@@ -2627,8 +2627,33 @@ private fun LumpForgeApp(
         topBar = {
             Column {
                 TopAppBar(
-                    modifier = Modifier.height(48.dp),
-                    title = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                    title = {
+                        Column(
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                "LumpForge",
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1
+                            )
+                            Text(
+                                lfText(
+                                    openedWad?.name
+                                        ?: openedZip?.name
+                                        ?: largeCurrentFolder?.name
+                                        ?: "Almacenamientos"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    },
                     navigationIcon = {
                         IconButton(
                             modifier = Modifier.size(40.dp),
