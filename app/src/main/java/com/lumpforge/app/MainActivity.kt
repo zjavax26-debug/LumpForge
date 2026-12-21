@@ -3037,7 +3037,7 @@ private fun LumpForgeApp(
                 onDismiss = { closeArchiveImageEditor() },
                 onSave = { bytes -> queueZipImageEdit(bytes) },
                 saveFormat = zipImageEditorFormat,
-                palette = zipImageEditorPalette,
+                doomPalette = zipImageEditorPalette,
                 leftOffset = zipImageEditorLeftOffset,
                 topOffset = zipImageEditorTopOffset
             )
