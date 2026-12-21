@@ -1,6 +1,8 @@
 package com.lumpforge.app
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -1566,7 +1568,7 @@ private fun LumpForgeApp(
             zipLoadError = if (isWadArchive) {
                 "El WAD ya no está disponible."
             } else {
-                "El archivo PK3/ZIP ya no está disponible."
+                "El archivo ya no está disponible."
             }
             return
         }
@@ -3021,7 +3023,7 @@ private fun LumpForgeApp(
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         CircularProgressIndicator()
-                        Text(lfText("Preparando imagen PNG…"))
+                        Text(lfText("Preparando gráfico…"))
                     }
                 }
             }
@@ -3236,7 +3238,7 @@ private fun LumpForgeApp(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { (context as? MainActivity)?.finish() }) {
+                TextButton(onClick = { context.findActivity()?.finish() }) {
                     Text(lfText("Salir"))
                 }
             },
@@ -4647,6 +4649,12 @@ private fun overwriteSafDocumentSafely(
         if (!backupComplete) backup.delete()
         throw error
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun isSupportedArchiveFile(file: File): Boolean =
