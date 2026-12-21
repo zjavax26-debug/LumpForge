@@ -394,15 +394,22 @@ internal object LumpArchiveFileWriter {
     private data class ZipOutputRecord(
         val nameBytes: ByteArray,
         val commentBytes: ByteArray,
+        val localExtraBytes: ByteArray,
+        val centralExtraBytes: ByteArray,
         val dosTime: Int,
         val dosDate: Int,
+        val versionMadeBy: Int,
+        val versionNeeded: Int,
+        val localVersionNeeded: Int,
+        val flags: Int,
+        val method: Int,
+        val internalAttributes: Int,
+        val externalAttributes: Long,
         val crc32: Long,
         val uncompressedSize: Long,
         val compressedSize: Long,
         val localHeaderOffset: Long
     )
-
-    private data class ZipDosTimestamp(val time: Int, val date: Int)
 
     private class CountingOutputStream(private val target: OutputStream) : OutputStream() {
         var count: Long = 0L
@@ -437,8 +444,10 @@ internal object LumpArchiveFileWriter {
             "A selected PK3/ZIP entry no longer exists."
         }
         replacements.forEach { replacement ->
-            require(!entries[replacement.entryIndex].isDirectory) {
-                "A directory cannot be replaced as a file."
+            val entry = entries[replacement.entryIndex]
+            require(!entry.isDirectory) { "A directory cannot be replaced as a file." }
+            require(entry.zipGeneralPurposeFlags and 0x0001 == 0) {
+                "Encrypted ZIP entries cannot be replaced."
             }
         }
 
@@ -458,43 +467,52 @@ internal object LumpArchiveFileWriter {
         val fileOutput = FileOutputStream(output)
         val zipOutput = CountingOutputStream(BufferedOutputStream(fileOutput, BUFFER_SIZE))
         try {
-            ZipInputStream(FileInputStream(source)).use { input ->
-                var index = 0
-                while (true) {
-                    val sourceEntry = input.nextEntry ?: break
-                    val currentIndex = index++
-                    require(currentIndex < entries.size) {
-                        "The source PK3/ZIP changed while it was being rebuilt."
+            RandomAccessFile(source, "r").use { input ->
+                entries.forEach { entry ->
+                    if (!keep[entry.index]) return@forEach
+                    val replacement = replacementsByIndex[entry.index]
+                    val outputName = replacement?.entryName
+                        ?.takeIf { it.isNotBlank() } ?: entry.name
+                    val renamed = outputName != entry.name
+                    val nameBytes = if (renamed) {
+                        outputName.toByteArray(Charsets.UTF_8)
+                    } else {
+                        entry.zipRawNameBytes ?: outputName.toByteArray(Charsets.UTF_8)
                     }
-                    require(sourceEntry.name == entries[currentIndex].name) {
-                        "The source PK3/ZIP entry order changed while it was being rebuilt."
+                    require(nameBytes.size <= 0xFFFF) {
+                        "A ZIP entry path is too long to rebuild."
                     }
-                    if (!keep[currentIndex]) {
-                        input.closeEntry()
-                        continue
-                    }
-
-                    val replacement = replacementsByIndex[currentIndex]
-                    if (replacement != null) {
-                        require(!sourceEntry.isDirectory) {
-                            "A directory cannot be replaced as a file."
-                        }
+                    val commentBytes = entry.zipComment
+                    require(commentBytes.size <= 0xFFFF) {
+                        "A ZIP entry comment is too long to rebuild."
                     }
 
-                    val entryName = replacement?.entryName
-                        ?.takeIf { it.isNotBlank() }
-                        ?: sourceEntry.name
-                    val nameBytes = entryName.toByteArray(Charsets.UTF_8)
-                    val commentBytes = sourceEntry.comment?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
-                    require(nameBytes.size <= 0xFFFF) { "A ZIP entry path is too long to rebuild." }
-                    require(commentBytes.size <= 0xFFFF) { "A ZIP entry comment is too long to rebuild." }
-
-                    val compressedTemp = File.createTempFile(
-                        ".lumpforge-entry-", ".deflate", output.absoluteFile.parentFile
+                    val flags = (entry.zipGeneralPurposeFlags and 0x0008.inv()) or
+                        if (renamed) 0x0800 else 0
+                    val localExtraBase = filterZipExtraFields(
+                        entry.zipLocalExtra,
+                        removeUnicodePath = renamed
                     )
-                    try {
+                    val centralExtraBase = filterZipExtraFields(
+                        entry.zipCentralExtra,
+                        removeUnicodePath = renamed
+                    )
+
+                    val compressedTemp: File?
+                    val method: Int
+                    val crc32: Long
+                    val uncompressedSize: Long
+                    val compressedSize: Long
+                    val localExtra: ByteArray
+                    val centralExtra: ByteArray
+                    val versionNeeded: Int
+                    val localVersionNeeded: Int
+
+                    if (replacement != null) {
+                        compressedTemp = File.createTempFile(
+                            ".lumpforge-entry-", ".deflate", output.absoluteFile.parentFile
+                        )
                         val crc = CRC32()
-                        var uncompressedSize = 0L
                         val deflater = Deflater(Deflater.DEFAULT_COMPRESSION, true)
                         try {
                             DeflaterOutputStream(
@@ -502,50 +520,105 @@ internal object LumpArchiveFileWriter {
                                 deflater,
                                 BUFFER_SIZE
                             ).use { compressed ->
-                                when {
-                                    sourceEntry.isDirectory -> drainEntry(input)
-                                    replacement != null -> {
-                                        drainEntry(input)
-                                        ByteArrayInputStream(replacement.replacementBytes).use { replacementInput ->
-                                            uncompressedSize = compressZipEntryData(
-                                                replacementInput, compressed, crc
-                                            )
-                                        }
-                                    }
-                                    else -> {
-                                        uncompressedSize = compressZipEntryData(input, compressed, crc)
-                                    }
+                                ByteArrayInputStream(replacement.replacementBytes).use { replacementInput ->
+                                    compressZipEntryData(replacementInput, compressed, crc)
                                 }
                             }
                         } finally {
                             deflater.end()
                         }
-                        input.closeEntry()
 
-                        val compressedSize = compressedTemp.length()
-                        val timestamp = zipDosTimestamp(sourceEntry.time)
+                        method = 8
+                        crc32 = crc.value
+                        uncompressedSize = replacement.replacementBytes.size.toLong()
+                        compressedSize = compressedTemp.length()
+                        versionNeeded = maxOf(entry.zipVersionNeeded, 20)
+                        localVersionNeeded = maxOf(entry.zipLocalVersionNeeded, 20)
+                        localExtra = mergeZip64Extra(
+                            localExtraBase,
+                            includeSizes = needsZip64Size(uncompressedSize, compressedSize),
+                            includeOffset = false,
+                            uncompressedSize = uncompressedSize,
+                            compressedSize = compressedSize,
+                            localHeaderOffset = 0L
+                        )
+                        centralExtra = mergeZip64Extra(
+                            centralExtraBase,
+                            includeSizes = needsZip64Size(uncompressedSize, compressedSize),
+                            includeOffset = false,
+                            uncompressedSize = uncompressedSize,
+                            compressedSize = compressedSize,
+                            localHeaderOffset = 0L
+                        )
+                    } else {
+                        compressedTemp = null
+                        method = entry.zipCompressionMethod
+                        crc32 = entry.crc32
+                        uncompressedSize = entry.size
+                        compressedSize = entry.compressedSize
+                        require(entry.zipDataOffset != null &&
+                            entry.zipDataOffset >= 0L &&
+                            entry.zipDataOffset <= input.length() &&
+                            compressedSize >= 0L &&
+                            compressedSize <= input.length() - entry.zipDataOffset) {
+                            "The compressed data for " + entry.name + " is outside the source archive."
+                        }
+                        versionNeeded = entry.zipVersionNeeded
+                        localVersionNeeded = entry.zipLocalVersionNeeded
+                        localExtra = mergeZip64Extra(
+                            localExtraBase,
+                            includeSizes = needsZip64Size(uncompressedSize, compressedSize),
+                            includeOffset = false,
+                            uncompressedSize = uncompressedSize,
+                            compressedSize = compressedSize,
+                            localHeaderOffset = 0L
+                        )
+                        centralExtra = mergeZip64Extra(
+                            centralExtraBase,
+                            includeSizes = needsZip64Size(uncompressedSize, compressedSize),
+                            includeOffset = false,
+                            uncompressedSize = uncompressedSize,
+                            compressedSize = compressedSize,
+                            localHeaderOffset = 0L
+                        )
+                    }
+
+                    try {
                         val localHeaderOffset = zipOutput.count
                         val record = ZipOutputRecord(
                             nameBytes = nameBytes,
                             commentBytes = commentBytes,
-                            dosTime = timestamp.time,
-                            dosDate = timestamp.date,
-                            crc32 = crc.value,
+                            localExtraBytes = localExtra,
+                            centralExtraBytes = centralExtra,
+                            dosTime = entry.zipDosTime,
+                            dosDate = entry.zipDosDate,
+                            versionMadeBy = entry.zipVersionMadeBy,
+                            versionNeeded = versionNeeded,
+                            localVersionNeeded = localVersionNeeded,
+                            flags = flags,
+                            method = method,
+                            internalAttributes = entry.zipInternalAttributes,
+                            externalAttributes = entry.zipExternalAttributes,
+                            crc32 = crc32,
                             uncompressedSize = uncompressedSize,
                             compressedSize = compressedSize,
                             localHeaderOffset = localHeaderOffset
                         )
                         writeZipLocalHeader(zipOutput, record)
-                        FileInputStream(compressedTemp).use { compressedInput ->
-                            copyStream(compressedInput, zipOutput)
+                        if (compressedTemp != null) {
+                            FileInputStream(compressedTemp).use { copyStream(it, zipOutput) }
+                        } else {
+                            copyFileRange(
+                                input = input,
+                                output = zipOutput,
+                                offset = requireNotNull(entry.zipDataOffset),
+                                length = entry.compressedSize
+                            )
                         }
                         records.add(record)
                     } finally {
-                        compressedTemp.delete()
+                        compressedTemp?.delete()
                     }
-                }
-                require(index == entries.size) {
-                    "The source PK3/ZIP changed while it was being rebuilt."
                 }
             }
 
@@ -556,12 +629,61 @@ internal object LumpArchiveFileWriter {
                 zipOutput,
                 records.size.toLong(),
                 centralDirectorySize,
-                centralDirectoryOffset
+                centralDirectoryOffset,
+                sourceIndex.archiveComment
             )
             zipOutput.flush()
             fileOutput.fd.sync()
         } finally {
             zipOutput.close()
+        }
+    }
+
+    private fun needsZip64Size(uncompressedSize: Long, compressedSize: Long): Boolean =
+        uncompressedSize >= 0xFFFF_FFFFL || compressedSize >= 0xFFFF_FFFFL
+
+    private fun filterZipExtraFields(
+        original: ByteArray,
+        removeUnicodePath: Boolean
+    ): ByteArray {
+        if (original.isEmpty()) return ByteArray(0)
+        val output = java.io.ByteArrayOutputStream(original.size)
+        var cursor = 0
+        while (cursor + 4 <= original.size) {
+            val fieldStart = cursor
+            val id = (original[cursor].toInt() and 0xFF) or
+                ((original[cursor + 1].toInt() and 0xFF) shl 8)
+            val length = (original[cursor + 2].toInt() and 0xFF) or
+                ((original[cursor + 3].toInt() and 0xFF) shl 8)
+            cursor += 4
+            require(length <= original.size - cursor) { "A ZIP extra field is truncated." }
+            val keep = id != 0x0001 && !(removeUnicodePath && id == 0x7075)
+            if (keep) output.write(original, fieldStart, length + 4)
+            cursor += length
+        }
+        require(cursor == original.size) { "The ZIP extra field sequence is malformed." }
+        return output.toByteArray()
+    }
+
+    private fun mergeZip64Extra(
+        base: ByteArray,
+        includeSizes: Boolean,
+        includeOffset: Boolean,
+        uncompressedSize: Long,
+        compressedSize: Long,
+        localHeaderOffset: Long
+    ): ByteArray {
+        val zip64 = zip64Extra(
+            includeSizes = includeSizes,
+            includeOffset = includeOffset,
+            uncompressedSize = uncompressedSize,
+            compressedSize = compressedSize,
+            localHeaderOffset = localHeaderOffset
+        )
+        if (zip64.isEmpty()) return base
+        return ByteArray(base.size + zip64.size).also {
+            System.arraycopy(base, 0, it, 0, base.size)
+            System.arraycopy(zip64, 0, it, base.size, zip64.size)
         }
     }
 
@@ -599,58 +721,64 @@ internal object LumpArchiveFileWriter {
     }
 
     private fun writeZipLocalHeader(output: OutputStream, record: ZipOutputRecord) {
-        val sizeNeedsZip64 = record.uncompressedSize >= 0xFFFF_FFFFL ||
-            record.compressedSize >= 0xFFFF_FFFFL
-        val extra = zip64Extra(
-            includeSizes = sizeNeedsZip64,
-            includeOffset = false,
-            uncompressedSize = record.uncompressedSize,
-            compressedSize = record.compressedSize,
-            localHeaderOffset = 0L
-        )
         writeZipU32(output, 0x04034b50L)
-        writeZipU16(output, if (sizeNeedsZip64) 45 else 20)
-        writeZipU16(output, 0x0800) // UTF-8 names; sizes are present in the header.
-        writeZipU16(output, 8) // DEFLATED
+        writeZipU16(output, record.localVersionNeeded.coerceAtLeast(10))
+        writeZipU16(output, record.flags)
+        writeZipU16(output, record.method)
         writeZipU16(output, record.dosTime)
         writeZipU16(output, record.dosDate)
         writeZipU32(output, record.crc32)
-        writeZipU32(output, if (sizeNeedsZip64) 0xFFFF_FFFFL else record.compressedSize)
-        writeZipU32(output, if (sizeNeedsZip64) 0xFFFF_FFFFL else record.uncompressedSize)
+        writeZipU32(
+            output,
+            if (needsZip64Size(record.uncompressedSize, record.compressedSize))
+                0xFFFF_FFFFL else record.compressedSize
+        )
+        writeZipU32(
+            output,
+            if (needsZip64Size(record.uncompressedSize, record.compressedSize))
+                0xFFFF_FFFFL else record.uncompressedSize
+        )
         writeZipU16(output, record.nameBytes.size)
-        writeZipU16(output, extra.size)
+        writeZipU16(output, record.localExtraBytes.size)
         output.write(record.nameBytes)
-        output.write(extra)
+        output.write(record.localExtraBytes)
     }
 
     private fun writeZipCentralHeader(output: OutputStream, record: ZipOutputRecord) {
-        val sizeNeedsZip64 = record.uncompressedSize >= 0xFFFF_FFFFL ||
-            record.compressedSize >= 0xFFFF_FFFFL
         val offsetNeedsZip64 = record.localHeaderOffset >= 0xFFFF_FFFFL
-        val needsZip64 = sizeNeedsZip64 || offsetNeedsZip64
-        val extra = zip64Extra(
-            includeSizes = sizeNeedsZip64,
+        val extra = mergeZip64Extra(
+            record.centralExtraBytes,
+            includeSizes = needsZip64Size(record.uncompressedSize, record.compressedSize),
             includeOffset = offsetNeedsZip64,
             uncompressedSize = record.uncompressedSize,
             compressedSize = record.compressedSize,
             localHeaderOffset = record.localHeaderOffset
         )
+        val needsZip64 = needsZip64Size(record.uncompressedSize, record.compressedSize) || offsetNeedsZip64
         writeZipU32(output, 0x02014b50L)
-        writeZipU16(output, 20) // MS-DOS host, version 2.0
-        writeZipU16(output, if (needsZip64) 45 else 20)
-        writeZipU16(output, 0x0800)
-        writeZipU16(output, 8)
+        writeZipU16(output, record.versionMadeBy)
+        writeZipU16(output, if (needsZip64) maxOf(record.versionNeeded, 45) else record.versionNeeded)
+        writeZipU16(output, record.flags)
+        writeZipU16(output, record.method)
         writeZipU16(output, record.dosTime)
         writeZipU16(output, record.dosDate)
         writeZipU32(output, record.crc32)
-        writeZipU32(output, if (sizeNeedsZip64) 0xFFFF_FFFFL else record.compressedSize)
-        writeZipU32(output, if (sizeNeedsZip64) 0xFFFF_FFFFL else record.uncompressedSize)
+        writeZipU32(
+            output,
+            if (needsZip64Size(record.uncompressedSize, record.compressedSize))
+                0xFFFF_FFFFL else record.compressedSize
+        )
+        writeZipU32(
+            output,
+            if (needsZip64Size(record.uncompressedSize, record.compressedSize))
+                0xFFFF_FFFFL else record.uncompressedSize
+        )
         writeZipU16(output, record.nameBytes.size)
         writeZipU16(output, extra.size)
         writeZipU16(output, record.commentBytes.size)
         writeZipU16(output, 0) // Disk number start
-        writeZipU16(output, 0) // Internal file attributes
-        writeZipU32(output, 0L) // External file attributes
+        writeZipU16(output, record.internalAttributes)
+        writeZipU32(output, record.externalAttributes)
         writeZipU32(output, if (offsetNeedsZip64) 0xFFFF_FFFFL else record.localHeaderOffset)
         output.write(record.nameBytes)
         output.write(extra)
@@ -683,8 +811,10 @@ internal object LumpArchiveFileWriter {
         output: OutputStream,
         entryCount: Long,
         centralDirectorySize: Long,
-        centralDirectoryOffset: Long
+        centralDirectoryOffset: Long,
+        archiveComment: ByteArray
     ) {
+        require(archiveComment.size <= 0xFFFF) { "The ZIP archive comment is too long." }
         val needsZip64 = entryCount >= 0xFFFFL ||
             centralDirectorySize >= 0xFFFF_FFFFL ||
             centralDirectoryOffset >= 0xFFFF_FFFFL
@@ -715,7 +845,8 @@ internal object LumpArchiveFileWriter {
         writeZipU16(output, if (needsZip64) 0xFFFF else entryCount.toInt())
         writeZipU32(output, if (needsZip64) 0xFFFF_FFFFL else centralDirectorySize)
         writeZipU32(output, if (needsZip64) 0xFFFF_FFFFL else centralDirectoryOffset)
-        writeZipU16(output, 0) // No archive comment.
+        writeZipU16(output, archiveComment.size)
+        output.write(archiveComment)
     }
 
     private fun writeZipU16(output: OutputStream, value: Int) {
