@@ -2055,8 +2055,12 @@ private fun LumpForgeApp(
                 }
             }
             val index = withContext(Dispatchers.IO) { LumpArchiveReader.read(backing) }
+            val detectedFormats = withContext(Dispatchers.IO) {
+                detectWadResourceFormats(backing, index.entries)
+            }
             wadBackingFile = backing
             wadArchiveIndex = index
+            wadResourceFormats = detectedFormats
             if (source.directFile == null) wadOwnedCacheFile = backing
         } catch (error: Exception) {
             staged?.delete()
@@ -2731,6 +2735,7 @@ private fun LumpForgeApp(
                             ?: emptySet(),
                         lumps = wadArchive!!.lumps,
                         selectedLump = selectedLump,
+                        resourceFormats = wadResourceFormats,
                         textPreview = wadTextPreview,
                         onEditText = { lump, preview ->
                             val entry = wadArchiveIndex?.entries?.getOrNull(lump.index)
@@ -3412,6 +3417,7 @@ private fun LumpForgeApp(
 private fun WadContents(
     lumps: List<WadLump>,
     selectedLump: WadLump?,
+    resourceFormats: Map<Int, String>,
     textPreview: ArchivePreviewResult?,
     onEditText: (WadLump, ArchivePreviewResult) -> Unit,
     canExportArchiveEntry: Boolean,
@@ -3445,16 +3451,6 @@ private fun WadContents(
     val detailMaxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.46f
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(lfText("Nombre"), fontWeight = FontWeight.SemiBold)
-            Text(lfText("Tamaño"), fontWeight = FontWeight.SemiBold)
-        }
-        HorizontalDivider()
         Row(modifier = Modifier.weight(1f)) {
             LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -3483,9 +3479,11 @@ private fun WadContents(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                lfText("${category} · #${lump.index + 1}"),
+                                lfText("${category} · ${resourceFormats[lump.index] ?: "DATA"} · ${formatSize(lump.size)}"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         if (lump.index in pendingEntryIndices) {
@@ -3495,7 +3493,6 @@ private fun WadContents(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Text(lfText(formatSize(lump.size)))
                     }
                 }
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -4679,6 +4676,89 @@ private fun getLargeStorageRoots(context: Context): List<File> {
         }
     }
     return roots.values.sortedBy { it.absolutePath.lowercase(Locale.ROOT) }
+}
+
+private fun detectWadResourceFormats(
+    file: File,
+    entries: List<LumpArchiveEntry>
+): Map<Int, String> {
+    val formats = LinkedHashMap<Int, String>(entries.size)
+    java.io.RandomAccessFile(file, "r").use { input ->
+        entries.forEach { entry ->
+            if (entry.size <= 0L || entry.offset == null) {
+                formats[entry.index] = "EMPTY"
+                return@forEach
+            }
+            val headerLength = minOf(entry.size, 16L).toInt()
+            val header = ByteArray(headerLength)
+            input.seek(entry.offset)
+            input.readFully(header)
+            val format = when {
+                header.size >= 8 &&
+                    header.copyOfRange(0, 8).contentEquals(
+                        byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+                    ) -> "PNG"
+                header.size >= 3 &&
+                    header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() && header[2] == 0xFF.toByte() -> "JPG"
+                header.size >= 6 &&
+                    String(header, 0, 3, Charsets.US_ASCII) == "GIF" -> "GIF"
+                header.size >= 12 &&
+                    String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                    String(header, 8, 4, Charsets.US_ASCII) == "WEBP" -> "WEBP"
+                header.size >= 2 && header[0] == 'B'.code.toByte() && header[1] == 'M'.code.toByte() -> "BMP"
+                header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "MUS\u001A" -> "MUS"
+                header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "MThd" -> "MIDI"
+                header.size >= 4 && String(header, 0, 4, Charsets.US_ASCII) == "OggS" -> "OGG"
+                header.size >= 3 && String(header, 0, 3, Charsets.US_ASCII) == "ID3" -> "MP3"
+                looksLikeDoomPatchHeader(input, entry.offset, entry.size, header) -> "GFX"
+                else -> {
+                    val name = entry.name.uppercase(Locale.ROOT)
+                    when {
+                        name.startsWith("DS") -> "DMX"
+                        name.startsWith("D_") -> "MUS"
+                        name in setOf("DECORATE", "MAPINFO", "UMAPINFO", "ZMAPINFO", "TEXTURES", "SNDINFO",
+                            "GLDEFS", "ANIMDEFS", "MODELDEF", "TERRAIN", "LOCKDEFS", "GAMEINFO",
+                            "KEYCONF", "LANGUAGE", "LOADACS", "CVARINFO", "MENUDEF", "FONTDEFS",
+                            "SBARINFO", "DEHACKED", "MUSINFO", "ZSCRIPT") -> "TEXT"
+                        name in setOf("THINGS", "LINEDEFS", "SIDEDEFS", "VERTEXES", "SEGS",
+                            "SSECTORS", "NODES", "SECTORS", "REJECT", "BLOCKMAP") -> "BINARY"
+                        else -> "DATA"
+                    }
+                }
+            }
+            formats[entry.index] = format
+        }
+    }
+    return formats
+}
+
+private fun looksLikeDoomPatchHeader(
+    input: java.io.RandomAccessFile,
+    offset: Long,
+    size: Long,
+    header: ByteArray
+): Boolean {
+    if (header.size < 8) return false
+    fun u16(position: Int): Int =
+        (header[position].toInt() and 0xFF) or
+            ((header[position + 1].toInt() and 0xFF) shl 8)
+    val width = u16(0)
+    val height = u16(2)
+    if (width !in 1..2048 || height !in 1..2048) return false
+    val tableEnd = 8L + width.toLong() * 4L
+    if (tableEnd > size) return false
+    return runCatching {
+        input.seek(offset + 8L)
+        val firstColumnOffset = ByteArray(4).also { input.readFully(it) }
+        val column = (firstColumnOffset[0].toLong() and 0xFFL) or
+            ((firstColumnOffset[1].toLong() and 0xFFL) shl 8) or
+            ((firstColumnOffset[2].toLong() and 0xFFL) shl 16) or
+            ((firstColumnOffset[3].toLong() and 0xFFL) shl 24)
+        if (column < tableEnd || column >= size) return@runCatching false
+        input.seek(offset + column)
+        val firstByte = input.read()
+        firstByte in 0..255
+    }.getOrDefault(false)
 }
 
 private fun readWadBytes(
