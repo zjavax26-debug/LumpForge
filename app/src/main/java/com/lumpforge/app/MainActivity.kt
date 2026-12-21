@@ -4602,10 +4602,10 @@ private fun nextSafBackupName(parent: DocumentFile, originalName: String): Strin
 }
 
 /**
- * SAF-safe overwrite for normal mode. It first copies the entire original to a
- * collision-safe sibling .bk file, writes the already rebuilt archive to the
- * selected document, then re-reads and validates the result. If writing or
- * validation fails, it attempts to restore the original from the backup.
+ * Document-provider overwrite for archives created through Android's
+ * destination picker. It creates a collision-safe sibling .bk backup,
+ * writes the rebuilt archive, and validates the saved document. If writing
+ * or validation fails, it attempts to restore the original from the backup.
  */
 private fun overwriteSafDocumentSafely(
     context: Context,
@@ -4613,7 +4613,7 @@ private fun overwriteSafDocumentSafely(
     preparedArchive: File
 ): DocumentFile {
     require(source.isFile && source.canWrite()) {
-        "The selected SAF archive is not writable. Use Save archive copy instead."
+        "The selected document is not writable. Use Save archive copy instead."
     }
     require(preparedArchive.isFile && preparedArchive.canRead()) {
         "The rebuilt archive is unavailable."
@@ -4964,16 +4964,6 @@ private fun lumpGlyph(category: String): String {
         "Sonido", "Música" -> "🔊"
         "Marcador" -> "📌"
         "Definición de textura" -> "🎨"
-        else -> "📦"
-    }
-}
-
-private fun fileGlyph(name: String): String {
-    return when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
-        "wad", "pk3", "pk7", "zip" -> "🧩"
-        "png", "jpg", "jpeg", "bmp", "gif" -> "🖼️"
-        "ogg", "wav", "mp3", "flac" -> "🔊"
-        "txt", "cfg", "ini", "lua", "acs" -> "📄"
         else -> "📦"
     }
 }
