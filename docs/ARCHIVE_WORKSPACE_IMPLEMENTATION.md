@@ -15,11 +15,11 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 ## Stage 1 — archive core
 
 - WAD indexing: IWAD/PWAD headers, all lump entries including zero-length markers, byte-range validation, original directory order, map-local duplicate scoping.
-- PK3/ZIP indexing: every file and directory entry in physical order; repeated names remain separately addressable.
+- PK3/ZIP indexing: every file and directory entry in physical order; repeated names remain separately addressable. The central-directory reader retains local/central names, offsets, compression method, CRC, DOS timestamp, comments, extra fields and file attributes. Self-extracting ZIP prefixes are accounted for when resolving central and local offsets.
 - ZIP duplicate keys normalize backslashes to slashes and compare case-insensitively.
 - Unsafe ZIP paths (absolute, traversal, control characters, too deep or too long) are flagged. They are never used as filesystem extraction destinations.
-- Safety limits: 100,000 metadata entries, 256 MB per expanded ZIP entry, 8 GB aggregate expanded content, 64 MB selected-entry read limit, compression-ratio screening for large entries.
-- Disk-backed WAD/ZIP rebuilding: replacement of one entry while retaining every other resource, preserving original order, optionally keeping all duplicates or retaining one per duplicate key (the edited occurrence wins).
+- Safety limits: 100,000 metadata entries, 256 MB per expanded ZIP entry, 8 GB aggregate expanded content, 64 MB selected-entry read limit, compression-ratio screening for large entries. If the central directory is damaged or absent, local-header recovery is attempted for supported stored/deflated entries and data descriptors while retaining the same expansion limits.
+- Disk-backed WAD/ZIP rebuilding: replacement of one entry while retaining every other resource, preserving original order, optionally keeping all duplicates or retaining one per duplicate key (the edited occurrence wins). For PK3/ZIP, untouched entries' compressed payloads are copied byte-for-byte; only edited entries are recompressed. ZIP64 fields and archive/entry comments and extra metadata are regenerated or retained as appropriate.
 - Safe overwrite: rebuild beside the source, validate the rebuilt archive, then install atomically. Optional `.bk` backups are never overwritten; failed installation attempts restore the original. Save-copy uses the same rebuild path without modifying the source.
 - Tests ported from Sprite Offset cover ZIP duplicate retention/removal, WAD map-local duplicate scoping, backup collision handling, and safe replacement.
 
@@ -38,7 +38,7 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 
 ## Stage 3 — archive editing UI (in progress)
 
-- PK3/ZIP tabs now browse virtual folders, all file types, physical entry indices, duplicate occurrences, and unsafe path warnings. Entry export/replacement, duplicate-choice prompt, Save copy and protected Overwrite original are implemented.
+- PK3/ZIP tabs browse virtual folders, all file types, physical entry indices, duplicate occurrences, and unsafe path warnings. Duplicate rows show their occurrence number; WAD list rows also identify WAD duplicate groups. Entry export/replacement, duplicate-choice prompt, Save copy and protected Overwrite original are implemented.
 - WAD map editing and MIDI/audio features remain available.
 - WAD retains its Doom-specific preview, sound, MIDI, texture and map tools. WAD PNG and classic Doom Patch (GFX) resources can be opened in the shared image editor. Doom Patch output is encoded against the WAD's PLAYPAL palette, falling back to a loaded base IWAD palette, and preserves the patch's X/Y offsets.
 - PK3/ZIP supports safe entry-level export/replacement, text preview/editing, PNG editing, and playback preview for common audio files through Android's native media codecs. Dedicated audio editing and additional script-specific tools remain future work.
@@ -51,6 +51,7 @@ Sprite Offset's reader is sprite-oriented, so LumpForge does **not** reuse its s
 - Multi-selection exports up to 500 safe resources into a single ZIP while retaining internal folders. Case-insensitive duplicate names are renamed instead of overwritten. Export is limited to 64 MB per entry and 256 MB total.
 - Long resource lists have a narrow draggable fast-scroll rail. The selected-resource preview panel can be collapsed to provide more room for browsing.
 - The active archive tab is automatically brought into view when switching between tabs; Home remains fixed outside the tab scroller.
+- The storage browser, WAD list, PK3/ZIP list, tab strip and selected-resource surfaces use compact Material 3 styling based on Prism File Explorer's visual patterns; no unrelated Prism features were added.
 
 ## Safety invariants
 
