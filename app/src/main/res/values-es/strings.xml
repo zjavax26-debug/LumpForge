@@ -433,4 +433,7 @@
     <string name="save_doom_patch" formatted="false">Guardar Doom Patch</string>
     <string name="saving_image" formatted="false">Guardando imagen…</string>
     <string name="doom_patch_invalid" formatted="false">El recurso no es un PNG válido ni un Doom Patch compatible.</string>
+    <string name="all_files_access_onboarding" formatted="false">LumpForge necesita acceso a todos los archivos para explorar y editar WAD, PK3, ZIP y sus recursos desde cualquier almacenamiento. Android mostrará una pantalla del sistema donde debes activar «Permitir administrar todos los archivos».</string>
+    <string name="archive_graphic_loading" formatted="false">Preparando gráfico…</string>
+    <string name="archive_file_unavailable" formatted="false">El archivo ya no está disponible.</string>
 </resources>
