@@ -9,6 +9,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertArrayEquals
 import org.junit.Before
 import org.junit.Test
 
@@ -38,6 +39,54 @@ class LumpArchiveReaderTest {
         assertTrue(index.entries[2].zipDuplicate)
         assertEquals(byteArrayOf(1, 2, 3).toList(), LumpArchiveReader.readEntry(file, index.entries[0]).toList())
         assertEquals(byteArrayOf(4, 5, 6).toList(), LumpArchiveReader.readEntry(file, index.entries[2]).toList())
+    }
+
+    @Test fun recoversDeflatedZipEntriesWhenCentralDirectoryIsMissing() {
+        val file = File(folder, "recovery.pk3")
+        val sprite = ByteArray(48 * 1024) { index -> (index % 251).toByte() }
+        val mapInfo = "map MAP01 { levelname = \"Recovery test\" }".toByteArray()
+        createZip(
+            file,
+            "sprites/RECOVA0.png" to sprite,
+            "MAPINFO" to mapInfo
+        )
+
+        val original = file.readBytes()
+        val centralSignature = byteArrayOf(0x50, 0x4B, 0x01, 0x02)
+        val centralOffset = (0..original.size - centralSignature.size).firstOrNull { offset ->
+            original.copyOfRange(offset, offset + centralSignature.size).contentEquals(centralSignature)
+        } ?: throw AssertionError("The ZIP central directory was not found.")
+        file.writeBytes(original.copyOfRange(0, centralOffset))
+
+        val index = LumpArchiveReader.read(file)
+        assertTrue(index.recoveredFromLocalHeaders)
+        assertEquals(listOf("sprites/RECOVA0.png", "MAPINFO"), index.entries.map { it.name })
+        assertArrayEquals(sprite, LumpArchiveReader.readEntry(file, index.entries[0]))
+        assertArrayEquals(mapInfo, LumpArchiveReader.readEntry(file, index.entries[1]))
+    }
+
+    @Test fun keepsZipArchiveCommentAndEntryMetadataInIndex() {
+        val file = File(folder, "metadata.pk3")
+        val extra = byteArrayOf(0xFE.toByte(), 0xCA.toByte(), 2, 0, 7, 8)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.setComment("LumpForge archive comment")
+            val entry = ZipEntry("scripts/MAPINFO").apply {
+                comment = "resource comment"
+                time = 1_700_000_000_000L
+                this.extra = extra
+            }
+            zip.putNextEntry(entry)
+            zip.write("map MAP01 {}".toByteArray())
+            zip.closeEntry()
+        }
+
+        val index = LumpArchiveReader.read(file)
+        assertEquals("LumpForge archive comment", String(index.archiveComment))
+        val entry = index.entries.single()
+        assertEquals("resource comment", String(entry.zipComment))
+        assertTrue(entry.zipLocalExtra.isNotEmpty())
+        assertTrue(entry.zipCentralExtra.isNotEmpty())
+        assertTrue(entry.zipDataOffset != null)
     }
 
     @Test fun flagsUnsafeZipPathsWithoutExtractingThem() {
